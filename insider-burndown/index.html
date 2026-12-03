@@ -150,6 +150,9 @@
       background: var(--emerald-600);
     }
 
+    .status-dot.amber { background: var(--amber-700); }
+    .status-dot.muted { background: var(--border-strong); }
+
     .btn {
       display: inline-flex;
       align-items: center;
@@ -953,7 +956,25 @@
       </div>
 
       <div class="header-actions">
-        <span class="status-pill"><span class="status-dot"></span>Auto-saved locally</span>
+        <span id="sync-status" class="status-pill" title=""><span id="sync-dot" class="status-dot muted"></span><span id="sync-text">Checking published state…</span></span>
+        <button id="btn-load-published" type="button" class="btn hidden" title="Replace your local data with the published state.json">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <path d="M7 10l5 5 5-5"></path>
+            <path d="M12 15V3"></path>
+          </svg>
+          Load Published
+        </button>
+        <button id="btn-export-state" type="button" class="btn" title="Download state.json: commit it next to index.html to publish it to everyone">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <path d="M17 8l-5-5-5 5"></path>
+            <path d="M12 3v12"></path>
+          </svg>
+          Export state.json
+        </button>
+        <button id="btn-import-state" type="button" class="btn" title="Load a state.json file into this browser">Import</button>
+        <input id="input-import-state" type="file" accept="application/json,.json" class="hidden">
         <button id="btn-reset-defaults" type="button" class="btn">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
@@ -1506,6 +1527,175 @@
       } catch (err) {
         // Ignore storage quota or private-mode errors
       }
+    }
+
+    /**
+     * Published state (state.json, committed next to index.html).
+     * File shape: { "version": 5, "publishedAt": ISO string, "state": { ...shared data } }.
+     * Display preferences (active tab, currency) are per-browser and never published or overwritten.
+     *
+     * SYNC_META_KEY records which published version this browser last synced with and a snapshot of
+     * its data. Local data that differs from that snapshot counts as "local edits": a newer published
+     * version is then offered (Load Published) instead of silently overwriting the edits.
+     */
+    const PUBLISHED_STATE_URL = 'state.json';
+    const SYNC_META_KEY = STORAGE_KEY + '_sync';
+    const VIEW_PREF_KEYS = ['activeTab', 'currency'];
+    let publishedState = null; // { publishedAt, data } once fetched
+    let publishStatus = 'checking'; // 'checking' | 'unavailable' | 'none' | 'ok'
+
+    function sharedData(s) {
+      const clean = sanitizeState(asObject(s));
+      VIEW_PREF_KEYS.forEach((k) => delete clean[k]);
+      return clean;
+    }
+
+    function stableStringify(v) {
+      if (Array.isArray(v)) return '[' + v.map(stableStringify).join(',') + ']';
+      if (v && typeof v === 'object') {
+        return '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + stableStringify(v[k])).join(',') + '}';
+      }
+      return JSON.stringify(v);
+    }
+
+    function loadSyncMeta() {
+      try {
+        const m = JSON.parse(localStorage.getItem(SYNC_META_KEY) || 'null');
+        return m && typeof m === 'object' ? m : null;
+      } catch (err) {
+        return null;
+      }
+    }
+
+    function saveSyncMeta(publishedAt, s) {
+      try {
+        localStorage.setItem(SYNC_META_KEY, JSON.stringify({ publishedAt, snapshot: stableStringify(sharedData(s)) }));
+      } catch (err) {
+        // Ignore storage errors
+      }
+    }
+
+    function hasLocalEdits() {
+      const meta = loadSyncMeta();
+      if (!meta) return hadSavedStateAtBoot; // pre-existing data from before publishing existed: keep it
+      return stableStringify(sharedData(state)) !== meta.snapshot;
+    }
+
+    /** Accepts the published wrapper or a bare state object. */
+    function parseStateFile(json) {
+      const obj = asObject(json);
+      const inner = obj.state && typeof obj.state === 'object' ? obj.state : obj;
+      return { publishedAt: typeof obj.publishedAt === 'string' ? obj.publishedAt : null, data: sharedData(inner) };
+    }
+
+    function applySharedData(data) {
+      const prefs = {};
+      VIEW_PREF_KEYS.forEach((k) => { prefs[k] = state[k]; });
+      state = sanitizeState({ ...data, ...prefs });
+      seedEmailWeeks(state);
+      saveState();
+      syncControlInputs();
+      renderAll();
+    }
+
+    async function fetchPublishedState() {
+      try {
+        const res = await fetch(PUBLISHED_STATE_URL + '?t=' + Date.now(), { cache: 'no-store' });
+        if (res.status === 404) { publishStatus = 'none'; return null; }
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const parsed = parseStateFile(await res.json());
+        publishStatus = 'ok';
+        return parsed;
+      } catch (err) {
+        publishStatus = 'unavailable'; // offline, opened via file://, or invalid JSON
+        return null;
+      }
+    }
+
+    function isoTime(iso) {
+      const t = iso ? Date.parse(iso) : NaN;
+      return isNaN(t) ? 0 : t;
+    }
+
+    /** True when the published file is newer than what this browser last synced with or exported. */
+    function publishedIsNewer(meta) {
+      return !meta || isoTime(publishedState.publishedAt) > isoTime(meta.publishedAt);
+    }
+
+    function formatPublishedAt(iso) {
+      const d = iso ? new Date(iso) : null;
+      if (!d || isNaN(d)) return 'unknown date';
+      return d.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    }
+
+    function renderSyncStatus() {
+      const dot = document.getElementById('sync-dot');
+      const text = document.getElementById('sync-text');
+      const pill = document.getElementById('sync-status');
+      const loadBtn = document.getElementById('btn-load-published');
+      const meta = loadSyncMeta();
+      const edits = hasLocalEdits();
+      let label, tone, tip;
+
+      if (publishStatus === 'checking') {
+        label = 'Checking published state…'; tone = 'muted'; tip = '';
+      } else if (publishStatus !== 'ok') {
+        label = 'Auto-saved locally';
+        tone = edits ? 'amber' : 'muted';
+        tip = publishStatus === 'none'
+          ? 'No state.json has been published yet. Use "Export state.json" and commit the file to share your data.'
+          : 'Could not load state.json (offline or opened from disk). Changes are saved in this browser only.';
+      } else {
+        const when = formatPublishedAt(publishedState.publishedAt);
+        const behind = publishedIsNewer(meta);
+        const exportedAhead = meta && isoTime(meta.publishedAt) > isoTime(publishedState.publishedAt);
+        if (!edits && exportedAhead) {
+          label = 'Exported · waiting for commit'; tone = 'amber';
+          tip = 'Your exported state.json is newer than the live one. Commit and push it to publish.';
+        } else if (!edits) {
+          label = 'In sync with published · ' + when; tone = ''; tip = 'Matches the published state.json.';
+        } else if (behind) {
+          label = 'Newer published version · ' + when; tone = 'amber';
+          tip = 'You have local edits, and a newer state.json was published. Use Load Published to replace your edits with it.';
+        } else {
+          label = 'Local edits (not published)'; tone = 'amber';
+          tip = 'Saved in this browser only. Use "Export state.json" and commit the file to share these changes.';
+        }
+      }
+      text.textContent = label;
+      pill.title = tip;
+      dot.className = 'status-dot' + (tone ? ' ' + tone : '');
+      loadBtn.classList.toggle('hidden', !(publishStatus === 'ok' && edits));
+    }
+
+    async function syncWithPublished() {
+      publishedState = await fetchPublishedState();
+      if (publishedState) {
+        const meta = loadSyncMeta();
+        if (publishedIsNewer(meta) && !hasLocalEdits()) {
+          applySharedData(publishedState.data);
+          saveSyncMeta(publishedState.publishedAt, state);
+          if (meta) showToast('Loaded the latest published state');
+        }
+      }
+      renderSyncStatus();
+    }
+
+    function exportState() {
+      const publishedAt = new Date().toISOString();
+      const payload = { version: 5, publishedAt, state: sharedData(state) };
+      const blob = new Blob([JSON.stringify(payload, null, 2) + '\n'], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'state.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      // Treat this export as the version this browser is synced with, so it reads "in sync" once committed.
+      saveSyncMeta(publishedAt, state);
+      renderSyncStatus();
+      showToast('state.json downloaded: commit it next to index.html');
     }
 
     /**
@@ -2290,6 +2480,7 @@
     function commit() {
       saveState();
       renderAll();
+      renderSyncStatus();
     }
 
     function bindNumericInput(id, stateKey, { allowFloat = false, minVal = 0 } = {}) {
@@ -2409,7 +2600,41 @@
         saveState();
         syncControlInputs();
         renderAll();
+        renderSyncStatus();
         showToast('Restored default values');
+      });
+
+      // Publishing: export / import / load published
+      document.getElementById('btn-export-state').addEventListener('click', exportState);
+
+      document.getElementById('btn-load-published').addEventListener('click', async () => {
+        if (!confirm('Replace the data in this browser with the published state.json? Your local edits will be lost.')) return;
+        publishedState = await fetchPublishedState();
+        if (!publishedState) {
+          renderSyncStatus();
+          showToast('Could not load state.json');
+          return;
+        }
+        applySharedData(publishedState.data);
+        saveSyncMeta(publishedState.publishedAt, state);
+        renderSyncStatus();
+        showToast('Loaded the published state');
+      });
+
+      const importInput = document.getElementById('input-import-state');
+      document.getElementById('btn-import-state').addEventListener('click', () => importInput.click());
+      importInput.addEventListener('change', async () => {
+        const file = importInput.files && importInput.files[0];
+        importInput.value = '';
+        if (!file) return;
+        try {
+          const parsed = parseStateFile(JSON.parse(await file.text()));
+          applySharedData(parsed.data);
+          renderSyncStatus();
+          showToast('Imported ' + file.name);
+        } catch (err) {
+          showToast('That file is not a valid state.json');
+        }
       });
     }
 
@@ -2418,12 +2643,20 @@
      * 9. BOOT
      * =========================================================================
      */
+    let hadSavedStateAtBoot = false;
+    try {
+      hadSavedStateAtBoot = !!(localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY));
+    } catch (err) {
+      // Storage unavailable
+    }
     let state = loadState();
     if (typeof document !== 'undefined') {
       if (seedEmailWeeks(state)) saveState();
       syncControlInputs();
       bindEvents();
       renderAll();
+      renderSyncStatus();
+      syncWithPublished(); // async: adopts a newer state.json unless this browser has unpublished edits
     }
   </script>
 </body>

@@ -20,6 +20,14 @@ Code constants (not saved state, not in the UI):
 
 State is stored under `localStorage` key **`crm_quota_burndown_v5`**. On first load, `loadState` migrates from `crm_quota_burndown_v4`. It keeps MTU actuals, MTU plan overrides, emails used, pool/cap/goal/rates/FX and MTU mode. It drops monthly email overrides, the as-of date, the email split mode and the old reset date, so the new default reset date applies.
 
+### Publishing shared state (GitHub Pages)
+`localStorage` is per-browser, so shared data lives in **`state.json`** next to `index.html` (`{ version, publishedAt, state }`). The active tab and display currency are per-browser preferences: they are never published or overwritten.
+- **To publish:** click **Export state.json** and commit the downloaded file to `insider-burndown/state.json`, then push. Until the push is live the pill reads "Exported · waiting for commit".
+- **On load** the page fetches `state.json` (cache-busted). If the file is newer than what this browser last synced or exported, *and* the browser has no unpublished edits, it is adopted automatically. If the browser has edits, the page shows "Newer published version" and a **Load Published** button instead of overwriting them. Browsers that already had data from before this feature count as having edits, so nothing is lost.
+- Sync bookkeeping is stored under `crm_quota_burndown_v5_sync` (`publishedAt` of the synced or exported version, plus a snapshot used to detect local edits).
+- **Import** loads any `state.json` into this browser. If `state.json` is missing (404) or can't be fetched (offline, or opened via `file://`), the page works locally as before.
+- "Newer" compares the `publishedAt` timestamps, which come from the clock of whoever exported. Keep one publisher, or make sure clocks are correct.
+
 ## 2. Header KPI widgets (always visible)
 1. **Remaining MTUs.** Pool minus the sum of monthly actuals. The bar **fills** as the pool is used ("x% used") and turns rose at 100%. Footer: projected pool at reset, and this month's Actual / Plan.
 2. **Remaining Emails.** Cap minus emails used. The bar fills ("x% used"). Footer: projected remaining at reset, and this week's planned emails.
