@@ -1,6 +1,6 @@
 {
   "version": 5,
-  "publishedAt": "2026-12-03T23:14:06.950Z",
+  "publishedAt": "2026-12-03T23:20:32.485Z",
   "state": {
     "mtuStartingPool": 104509528,
     "emailTotalCap": 840000000,
@@ -15,10 +15,10 @@
       "2026-12": 8809632
     },
     "mtuOverrides": {
-      "2027-01": 30000000,
-      "2027-02": 30000000,
-      "2027-03": 30000000,
-      "2026-12": 36000000
+      "2026-12": 34000000,
+      "2027-01": 32000000,
+      "2027-02": 32000000,
+      "2027-03": 15000000
     },
     "emailWeeks": {
       "2026-11-29": {
@@ -29,63 +29,93 @@
       },
       "2026-12-06": {
         "value": 25000000,
-        "locked": true
+        "locked": true,
+        "journey": null,
+        "mass": null
       },
       "2026-12-13": {
         "value": 25000000,
-        "locked": true
+        "locked": true,
+        "journey": null,
+        "mass": null
       },
       "2026-12-20": {
         "value": 25000000,
-        "locked": true
+        "locked": true,
+        "journey": null,
+        "mass": null
       },
       "2026-12-27": {
-        "value": 25000000,
-        "locked": true
+        "value": 20000000,
+        "locked": true,
+        "journey": null,
+        "mass": null
       },
       "2027-01-03": {
-        "value": 13244197,
-        "locked": false
+        "value": 13080472,
+        "locked": false,
+        "journey": null,
+        "mass": null
       },
       "2027-01-10": {
-        "value": 13244197,
-        "locked": false
+        "value": 13080472,
+        "locked": false,
+        "journey": null,
+        "mass": null
       },
       "2027-01-17": {
-        "value": 13244197,
-        "locked": false
+        "value": 13080472,
+        "locked": false,
+        "journey": null,
+        "mass": null
       },
       "2027-01-24": {
-        "value": 13244197,
-        "locked": false
+        "value": 13080472,
+        "locked": false,
+        "journey": null,
+        "mass": null
       },
       "2027-01-31": {
-        "value": 13244197,
-        "locked": false
+        "value": 13080472,
+        "locked": false,
+        "journey": null,
+        "mass": null
       },
       "2027-02-07": {
-        "value": 13244197,
-        "locked": false
+        "value": 13080471,
+        "locked": false,
+        "journey": null,
+        "mass": null
       },
       "2027-02-14": {
-        "value": 13244197,
-        "locked": false
+        "value": 13080471,
+        "locked": false,
+        "journey": null,
+        "mass": null
       },
       "2027-02-21": {
-        "value": 13244197,
-        "locked": false
+        "value": 13080471,
+        "locked": false,
+        "journey": null,
+        "mass": null
       },
       "2027-02-28": {
-        "value": 13244196,
-        "locked": false
+        "value": 13080471,
+        "locked": false,
+        "journey": null,
+        "mass": null
       },
       "2027-03-07": {
-        "value": 13244196,
-        "locked": false
+        "value": 13080471,
+        "locked": false,
+        "journey": null,
+        "mass": null
       },
       "2027-03-14": {
         "value": 0,
-        "locked": false
+        "locked": false,
+        "journey": null,
+        "mass": null
       }
     }
   }
