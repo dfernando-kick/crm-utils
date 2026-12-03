@@ -1233,11 +1233,11 @@
               <tr>
                 <th>Week &amp; Sun–Sat Range</th>
                 <th>Month</th>
-                <th>Emails Sent</th>
+                <th>Journey Sends</th>
+                <th>Mass Sends</th>
+                <th class="text-right">Emails Sent</th>
                 <th>Weekly Goal</th>
-                <th class="text-right">Quota Used</th>
                 <th class="text-right">Emails Remaining</th>
-                <th class="text-right">Cumul. Planned</th>
                 <th class="text-right">Remaining vs Cap (EoW)</th>
                 <th class="text-right">Cumul. Overage</th>
               </tr>
@@ -1246,11 +1246,11 @@
             <tfoot>
               <tr>
                 <td colspan="2">Total (<span id="foot-w-count">0</span> weeks)</td>
-                <td id="foot-w-sent" class="tabular">0</td>
+                <td id="foot-w-journey" class="tabular">0</td>
+                <td id="foot-w-mass" class="tabular">0</td>
+                <td id="foot-w-sent" class="text-right tabular">0</td>
                 <td id="foot-w-total" class="text-emerald tabular">0</td>
-                <td class="text-right text-muted">—</td>
                 <td id="foot-w-rem" class="text-right tabular">0</td>
-                <td class="text-right text-muted">—</td>
                 <td id="foot-w-eow" class="text-right tabular">0</td>
                 <td id="foot-w-ov" class="text-right tabular">A$0.00</td>
               </tr>
@@ -1457,7 +1457,7 @@
         currency: DEFAULTS.CURRENCY,
         mtuActuals: {},   // { 'YYYY-MM': distinct MTUs counted that month (final, or month-to-date) }
         mtuOverrides: {}, // { 'YYYY-MM': planned month-end MTUs (locks that month) }
-        emailWeeks: {},   // { 'YYYY-MM-DD' (week Sunday): { value, locked, sent } }  (sent: actual emails sent that week, optional)
+        emailWeeks: {},   // { 'YYYY-MM-DD' (week Sunday): { value, locked, journey, mass } }  (journey/mass: actual sends that week, optional; sent = journey + mass)
         activeTab: 'mtu'  // 'mtu' | 'email'
       };
     }
@@ -1878,11 +1878,16 @@
     function readEmailWeek(s, key) {
       const e = asObject(s.emailWeeks)[key];
       const hasValue = e && typeof e.value === 'number' && isFinite(e.value);
-      const hasSent = e && typeof e.sent === 'number' && isFinite(e.sent);
+      const num = (v) => (typeof v === 'number' && isFinite(v) ? Math.max(0, Math.round(v)) : null);
+      const journey = num(e && e.journey);
+      let mass = num(e && e.mass);
+      if (journey === null && mass === null) mass = num(e && e.sent); // legacy single "sent" value counts as mass
       return {
         value: hasValue ? Math.max(0, Math.round(e.value)) : null,
         locked: !!(e && e.locked && hasValue),
-        sent: hasSent ? Math.max(0, Math.round(e.sent)) : null
+        journey,
+        mass,
+        sent: journey === null && mass === null ? null : (journey || 0) + (mass || 0) // Emails Sent = journey + mass
       };
     }
 
@@ -1921,7 +1926,7 @@
       if (!s.emailWeeks || typeof s.emailWeeks !== 'object') s.emailWeeks = {};
       weeks.forEach((w) => {
         const cur = readEmailWeek(s, w.key);
-        s.emailWeeks[w.key] = { value: vals[w.key], locked: cur.locked, sent: cur.sent };
+        s.emailWeeks[w.key] = { value: vals[w.key], locked: cur.locked, journey: cur.journey, mass: cur.mass };
       });
     }
 
@@ -1938,7 +1943,7 @@
       let changed = false;
       weeks.forEach((w) => {
         if (readEmailWeek(s, w.key).value === null) {
-          s.emailWeeks[w.key] = { value: 0, locked: false, sent: readEmailWeek(s, w.key).sent };
+          s.emailWeeks[w.key] = { value: 0, locked: false, journey: readEmailWeek(s, w.key).journey, mass: readEmailWeek(s, w.key).mass };
           changed = true;
         }
       });
@@ -1953,7 +1958,7 @@
 
       const weeks = generateEmailWeeks(reset).map((w) => {
         const e = readEmailWeek(s, w.key);
-        return { ...w, value: e.value === null ? 0 : e.value, locked: e.locked, sent: e.sent };
+        return { ...w, value: e.value === null ? 0 : e.value, locked: e.locked, journey: e.journey, mass: e.mass, sent: e.sent };
       });
       const balanced = computeBalancedValues(s, weeks);
       const isBalanced = weeks.every((w) => balanced[w.key] === w.value);
@@ -1963,7 +1968,6 @@
         cumul += w.value;
         w.cumulPlanned = cumul;
         w.weekRemaining = w.value - (w.sent === null ? 0 : w.sent);
-        w.quotaUsedPct = w.sent !== null && w.value > 0 ? (w.sent / w.value) * 100 : null;
         w.eowRemaining = rawRemaining - cumul;
         w.cumulOverageUSD = Math.max(0, -w.eowRemaining) * rateUSD;
         w.isCurrentWeek = w.key <= todayISO && todayISO <= toISO(w.endDate);
@@ -2005,6 +2009,8 @@
         lockedCount: weeks.filter((w) => w.locked).length,
         totalPlanned,
         totalSent: weeks.reduce((a, w) => a + (w.sent || 0), 0),
+        totalJourney: weeks.reduce((a, w) => a + (w.journey || 0), 0),
+        totalMass: weeks.reduce((a, w) => a + (w.mass || 0), 0),
         totalWeekRemaining: weeks.reduce((a, w) => a + w.weekRemaining, 0),
         finalRemaining,
         projOverage,
@@ -2088,11 +2094,20 @@
           <td>
             <div class="override-cell">
               <div class="override-input-row">
-                <input id="w-sent-${w.key}" type="text" inputmode="numeric" class="override-input sent-input tabular"
-                  data-week="${w.key}" aria-label="W${w.weekNum} emails sent" placeholder="—" autocomplete="off" />
+                <input id="w-journey-${w.key}" type="text" inputmode="numeric" class="override-input send-input tabular"
+                  data-week="${w.key}" data-field="journey" aria-label="W${w.weekNum} journey sends" placeholder="—" autocomplete="off" />
               </div>
             </div>
           </td>
+          <td>
+            <div class="override-cell">
+              <div class="override-input-row">
+                <input id="w-mass-${w.key}" type="text" inputmode="numeric" class="override-input send-input tabular"
+                  data-week="${w.key}" data-field="mass" aria-label="W${w.weekNum} mass sends" placeholder="—" autocomplete="off" />
+              </div>
+            </div>
+          </td>
+          <td id="w-sent-${w.key}" class="text-right font-semibold tabular">—</td>
           <td>
             <div class="override-cell">
               <div class="override-input-row">
@@ -2103,9 +2118,7 @@
               </div>
             </div>
           </td>
-          <td id="w-quota-${w.key}" class="text-right tabular">—</td>
           <td id="w-rem-${w.key}" class="text-right tabular">0</td>
-          <td id="w-cumul-${w.key}" class="text-right tabular">0</td>
           <td class="text-right tabular">
             <div id="w-eow-${w.key}" class="font-semibold">0</div>
             <span id="w-ov-pill-${w.key}" class="badge badge-rose hidden" style="margin-top: 3px;">Overage</span>
@@ -2325,17 +2338,15 @@
         document.getElementById(`row-w-${w.key}`).className =
           over ? 'row-overage' : (w.isCurrentWeek ? 'row-current-week' : (w.isPast ? 'row-completed' : ''));
         document.getElementById(`w-cur-${w.key}`).classList.toggle('hidden', !w.isCurrentWeek);
-        setInputValueIfNotFocused(`w-sent-${w.key}`, w.sent === null ? '' : formatInt(w.sent));
-        const quotaEl = document.getElementById(`w-quota-${w.key}`);
-        quotaEl.textContent = w.quotaUsedPct === null ? '—' : `${w.quotaUsedPct.toFixed(1)}%`;
-        quotaEl.className = `text-right tabular ${w.quotaUsedPct !== null && w.quotaUsedPct > 100 ? 'font-semibold text-rose' : ''}`;
+        document.getElementById(`w-sent-${w.key}`).textContent = w.sent === null ? '—' : formatInt(w.sent);
+        setInputValueIfNotFocused(`w-journey-${w.key}`, w.journey === null ? '' : formatInt(w.journey));
+        setInputValueIfNotFocused(`w-mass-${w.key}`, w.mass === null ? '' : formatInt(w.mass));
         const remEl = document.getElementById(`w-rem-${w.key}`);
         remEl.textContent = formatSignedInt(w.weekRemaining);
         remEl.className = `text-right tabular ${w.weekRemaining < 0 ? 'font-semibold text-rose' : ''}`;
         setInputValueIfNotFocused(`w-in-${w.key}`, formatInt(w.value));
         document.getElementById(`w-in-${w.key}`).classList.toggle('locked', w.locked);
         document.getElementById(`w-unlock-${w.key}`).classList.toggle('hidden', !w.locked);
-        document.getElementById(`w-cumul-${w.key}`).textContent = formatInt(w.cumulPlanned);
         const eowEl = document.getElementById(`w-eow-${w.key}`);
         eowEl.textContent = formatSignedInt(w.eowRemaining);
         eowEl.className = over ? 'font-semibold text-rose' : 'font-semibold';
@@ -2346,6 +2357,8 @@
       document.getElementById('foot-w-count').textContent = String(c.weeks.length);
       document.getElementById('foot-w-total').textContent = formatInt(c.totalPlanned);
       document.getElementById('foot-w-sent').textContent = formatInt(c.totalSent);
+      document.getElementById('foot-w-journey').textContent = formatInt(c.totalJourney);
+      document.getElementById('foot-w-mass').textContent = formatInt(c.totalMass);
       setSignedCell(document.getElementById('foot-w-rem'), c.totalWeekRemaining, 'text-right tabular');
       setSignedCell(document.getElementById('foot-w-eow'), c.finalRemaining, 'text-right tabular');
       setMoneyCell(document.getElementById('foot-w-ov'), c.overageUSD, fx, cur, 'text-right tabular');
@@ -2379,7 +2392,7 @@
           values: { email: w.eowRemaining },
           rows: [
             { label: 'Weekly goal:', value: formatInt(w.value) + (w.locked ? ' (set)' : ''), color: '#6ee7b7' },
-            ...(w.sent !== null ? [{ label: 'Sent:', value: formatInt(w.sent), color: '#a7f3d0' }] : []),
+            ...(w.sent !== null ? [{ label: 'Sent:', value: `${formatInt(w.sent)} (${formatInt(w.journey || 0)} journey + ${formatInt(w.mass || 0)} mass)`, color: '#a7f3d0' }] : []),
             { divider: true },
             { label: 'Remaining EoW:', value: formatSignedInt(w.eowRemaining), color: w.eowRemaining < 0 ? '#fda4af' : '#a7f3d0' },
             { label: 'Cumul. overage:', value: formatMoney(w.cumulOverageUSD, fx, cur), color: w.cumulOverageUSD > 0 ? '#fda4af' : '#6ee7b7' }
@@ -2599,16 +2612,18 @@
         if (!input) return;
         const key = input.getAttribute('data-week');
         const cur = readEmailWeek(state, key);
-        if (input.classList.contains('sent-input')) {
-          // Actual emails sent: tracking only, never locks the goal or moves other weeks
+        if (input.classList.contains('send-input')) {
+          // Journey / mass sends: tracking only, never locks the goal or moves other weeks
           const raw = input.value.replace(/,/g, '').trim();
           state.emailWeeks[key] = {
             value: cur.value === null ? 0 : cur.value,
             locked: cur.locked,
-            sent: raw === '' ? null : parseNumberInput(raw, 0, false)
+            journey: cur.journey,
+            mass: cur.mass,
+            [input.getAttribute('data-field')]: raw === '' ? null : parseNumberInput(raw, 0, false)
           };
         } else {
-          state.emailWeeks[key] = { value: parseNumberInput(input.value, 0, false), locked: true, sent: cur.sent };
+          state.emailWeeks[key] = { value: parseNumberInput(input.value, 0, false), locked: true, journey: cur.journey, mass: cur.mass };
         }
         commit();
       });
@@ -2620,7 +2635,7 @@
         if (!btn) return;
         const key = btn.getAttribute('data-unlock-week');
         const cur = readEmailWeek(state, key);
-        state.emailWeeks[key] = { value: cur.value === null ? 0 : cur.value, locked: false, sent: cur.sent };
+        state.emailWeeks[key] = { value: cur.value === null ? 0 : cur.value, locked: false, journey: cur.journey, mass: cur.mass };
         commit();
       });
 
