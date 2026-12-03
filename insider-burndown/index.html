@@ -1,0 +1,2430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CRM Quota Burn-Down</title>
+  <style>
+    /* =========================================================================
+       DESIGN TOKENS & RESET (Zero-Dependency Modern SaaS Theme)
+       ========================================================================= */
+    :root {
+      --bg-page: #f8fafc;
+      --bg-card: #ffffff;
+      --bg-subtle: #f1f5f9;
+      --bg-hover: #f8fafc;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --text-light: #94a3b8;
+
+      --indigo-50: #eef2ff;
+      --indigo-100: #e0e7ff;
+      --indigo-600: #4f46e5;
+      --indigo-700: #4338ca;
+
+      --emerald-50: #ecfdf5;
+      --emerald-100: #d1fae5;
+      --emerald-600: #059669;
+      --emerald-700: #047857;
+
+      --amber-50: #fffbeb;
+      --amber-100: #fef3c7;
+      --amber-300: #fcd34d;
+      --amber-700: #b45309;
+      --amber-800: #92400e;
+
+      --rose-50: #fff1f2;
+      --rose-100: #ffe4e6;
+      --rose-200: #fecdd3;
+      --rose-600: #e11d48;
+      --rose-700: #be123c;
+
+      --kick-black: #000000;
+      --kick-green: #53fc18;
+      --kick-blue: #00ffff;
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container {
+      max-width: 95vw;
+      margin: 0 auto;
+      padding: 24px 20px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* =========================================================================
+       HEADER
+       ========================================================================= */
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: var(--radius-md);
+      background: var(--kick-black);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: var(--shadow-sm);
+      flex-shrink: 0;
+    }
+
+    .header h1 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .header-sub {
+      margin: 2px 0 0;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 999px;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--emerald-600);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-main);
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .btn:hover {
+      background: var(--bg-subtle);
+      border-color: var(--border-strong);
+    }
+
+    .btn-amber {
+      background: var(--amber-50);
+      color: var(--amber-800);
+      border-color: var(--amber-300);
+      padding: 6px 10px;
+      font-size: 12px;
+    }
+
+    .btn-amber:hover {
+      background: var(--amber-100);
+    }
+
+    /* =========================================================================
+       KPI GRID (4-COLUMN RESPONSIVE)
+       ========================================================================= */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    @media (max-width: 1080px) {
+      .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 600px) {
+      .kpi-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .kpi-card {
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      transition: background-color 0.2s, border-color 0.2s;
+    }
+
+    .kpi-card.overage-alert {
+      background: var(--rose-50);
+      border-color: var(--rose-200);
+    }
+
+    .kpi-card.overage-ok {
+      background: #f4fdf8;
+      border-color: #a7f3d0;
+    }
+
+    .kpi-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .kpi-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+
+    .kpi-label.indigo { color: var(--indigo-600); }
+    .kpi-label.emerald { color: var(--emerald-600); }
+    .kpi-label.rose { color: var(--rose-700); }
+
+    .kpi-value {
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-top: 6px;
+      line-height: 1.2;
+    }
+
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 7px;
+      background: var(--bg-subtle);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 10px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    .progress-fill.indigo { background: var(--indigo-600); }
+    .progress-fill.emerald { background: var(--emerald-600); }
+    .progress-fill.rose { background: var(--rose-600); }
+
+    .kpi-footer {
+      border-top: 1px solid rgba(226, 232, 240, 0.8);
+      padding-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 12px;
+    }
+
+    .kpi-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      color: var(--text-muted);
+    }
+
+    .kpi-row strong {
+      color: var(--text-main);
+      font-weight: 600;
+    }
+
+    /* =========================================================================
+       BADGES / PILLS
+       ========================================================================= */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .badge-indigo { background: var(--indigo-50); color: var(--indigo-700); }
+    .badge-emerald { background: var(--emerald-50); color: var(--emerald-700); }
+    .badge-amber { background: var(--amber-100); color: var(--amber-800); }
+    .badge-rose { background: var(--rose-100); color: var(--rose-700); }
+    .badge-slate { background: var(--bg-subtle); color: var(--text-muted); }
+
+    /* =========================================================================
+       INPUTS & CONTROLS PANEL
+       ========================================================================= */
+    .controls-card {
+      padding: 18px 20px;
+    }
+
+    .controls-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .controls-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .usage-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    @media (max-width: 820px) {
+      .usage-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .field label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .field-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .input {
+      width: 100%;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-main);
+      background: #f8fafc;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 9px 12px;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+    }
+
+    .input:focus {
+      background: #ffffff;
+      border-color: var(--indigo-600);
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);
+    }
+
+    .input-sm {
+      font-size: 13px;
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+    }
+
+    .input-suffix {
+      position: absolute;
+      right: 12px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .input.has-suffix {
+      padding-right: 60px;
+    }
+
+    .field-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+      min-height: 20px;
+    }
+
+    /* Collapsible Settings */
+    .settings-toggle {
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      background: none;
+      border-left: none;
+      border-right: none;
+      border-bottom: none;
+      cursor: pointer;
+      font-family: inherit;
+      color: var(--text-main);
+      text-align: left;
+    }
+
+    .settings-toggle-left {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .settings-toggle-title {
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .settings-toggle-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .chevron {
+      transition: transform 0.2s ease;
+      color: var(--text-muted);
+    }
+
+    .chevron.open {
+      transform: rotate(180deg);
+    }
+
+    .settings-body {
+      display: none;
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px dashed var(--border);
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .settings-body.open {
+      display: grid;
+    }
+
+    @media (max-width: 960px) {
+      .settings-body {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 540px) {
+      .settings-body {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* =========================================================================
+       SEGMENTED CONTROLS & TABS
+       ========================================================================= */
+    .table-card {
+      overflow: hidden;
+    }
+
+    .toolbar {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .toolbar-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .segmented {
+      display: inline-flex;
+      background: var(--bg-subtle);
+      padding: 3px;
+      border-radius: var(--radius-md);
+      gap: 2px;
+    }
+
+    .seg-btn {
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border: none;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+    }
+
+    .seg-btn:hover {
+      color: var(--text-main);
+    }
+
+    .seg-btn.active {
+      background: var(--bg-card);
+      color: var(--text-main);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .mode-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .mode-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .info-banner {
+      padding: 10px 20px;
+      background: var(--indigo-50);
+      border-bottom: 1px solid var(--indigo-100);
+      font-size: 12px;
+      color: var(--indigo-700);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* =========================================================================
+       TABLES
+       ========================================================================= */
+    .table-scroll {
+      overflow-x: auto;
+      width: 100%;
+    }
+
+    .weekly-scroll {
+      max-height: 460px;
+      overflow-y: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      min-width: 820px;
+    }
+
+    thead th {
+      background: #f8fafc;
+      border-bottom: 1px solid var(--border);
+      padding: 11px 14px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .weekly-scroll thead th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+    }
+
+    tbody td {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    tbody tr:hover {
+      background: #f8fafc;
+    }
+
+    tbody tr.row-completed {
+      background: #f8fafc;
+      color: var(--text-light);
+    }
+
+    tbody tr.row-current-week {
+      background: rgba(238, 242, 255, 0.55);
+    }
+
+    tbody tr.row-overage {
+      background: rgba(255, 241, 242, 0.65);
+    }
+
+    tbody tr.row-overage:hover {
+      background: rgba(255, 228, 230, 0.55);
+    }
+
+    tfoot td {
+      background: #f8fafc;
+      border-top: 2px solid var(--border);
+      padding: 12px 14px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .weekly-scroll tfoot td {
+      position: sticky;
+      bottom: 0;
+      z-index: 2;
+    }
+
+    .text-right { text-align: right; }
+    .text-indigo { color: var(--indigo-700); }
+    .text-emerald { color: var(--emerald-700); }
+    .text-rose { color: var(--rose-600); }
+    .text-amber { color: var(--amber-700); }
+    .text-muted { color: var(--text-muted); }
+    .font-bold { font-weight: 700; }
+    .font-semibold { font-weight: 600; }
+
+    .override-cell {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 148px;
+      max-width: 175px;
+    }
+
+    .override-input-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .override-input {
+      width: 100%;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 9px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: #ffffff;
+      color: var(--text-main);
+      outline: none;
+    }
+
+    .override-input:focus {
+      border-color: var(--indigo-600);
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);
+    }
+
+    .override-input.locked {
+      border-color: var(--amber-300);
+      background: var(--amber-50);
+    }
+
+    .unlock-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      border: 1px solid var(--amber-300);
+      background: var(--amber-100);
+      color: var(--amber-800);
+      font-weight: 700;
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .unlock-btn:hover {
+      background: #fde68a;
+    }
+
+    .cell-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* =========================================================================
+       CHART SECTION
+       ========================================================================= */
+    .chart-card {
+      padding: 20px;
+    }
+
+    .chart-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .chart-header h2 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .chart-header p {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .chart-wrap {
+      position: relative;
+      width: 100%;
+    }
+
+    .chart-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+      overflow: visible;
+      user-select: none;
+    }
+
+    .chart-tooltip {
+      position: absolute;
+      z-index: 20;
+      pointer-events: none;
+      background: rgba(15, 23, 42, 0.96);
+      color: #f8fafc;
+      font-size: 12px;
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      box-shadow: var(--shadow-md);
+      min-width: 230px;
+      display: none;
+    }
+
+    .tooltip-title {
+      font-weight: 700;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+      padding-bottom: 5px;
+      margin-bottom: 6px;
+    }
+
+    .tooltip-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 3px;
+    }
+
+    .tooltip-divider {
+      border-top: 1px solid rgba(148, 163, 184, 0.2);
+      margin: 5px 0;
+    }
+
+    /* =========================================================================
+       TOAST NOTIFICATION
+       ========================================================================= */
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 50;
+      background: #0f172a;
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 10px 16px;
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-md);
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* =========================================================================
+       V2: TABS, PANELS, SETTINGS CARD, CURRENCY TOGGLE, BALANCE
+       ========================================================================= */
+    .tab-bar {
+      align-self: flex-start;
+    }
+
+    .tab-bar .seg-btn {
+      font-size: 13px;
+      padding: 8px 18px;
+    }
+
+    .panel {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .settings-card {
+      padding: 14px 20px;
+    }
+
+    .settings-card .settings-toggle {
+      margin-top: 0;
+      padding-top: 0;
+      border-top: none;
+    }
+
+    .seg-sm {
+      padding: 2px;
+    }
+
+    .seg-sm .seg-btn {
+      font-size: 11px;
+      padding: 3px 9px;
+      border-radius: 7px;
+    }
+
+    .btn-primary {
+      background: var(--indigo-600);
+      color: #ffffff;
+      border-color: var(--indigo-600);
+    }
+
+    .btn-primary:hover {
+      background: var(--indigo-700);
+      border-color: var(--indigo-700);
+    }
+
+    .btn-primary.attention {
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.28);
+    }
+
+    .inline-field {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .inline-field label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .inline-field .input-wrap {
+      width: 240px;
+      max-width: 100%;
+    }
+
+    .info-banner.warn {
+      background: var(--amber-50);
+      border-bottom-color: var(--amber-100);
+      color: var(--amber-800);
+    }
+
+    .info-banner.alert {
+      background: var(--rose-50);
+      border-bottom-color: var(--rose-100);
+      color: var(--rose-700);
+    }
+
+    table.table-compact {
+      min-width: 600px;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="toast" class="toast" role="status" aria-live="polite">Saved</div>
+
+  <div class="container">
+    <!-- ===================================================================
+         HEADER
+         =================================================================== -->
+    <header class="header">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 24" width="90%">
+            <path fill="#53FC18" fill-rule="evenodd" d="M0 .028h7.7v5.32h2.561v-2.66h2.562V.028h7.7v7.996H17.96v2.66h-2.562v2.66h2.562v2.66h2.562V24h-7.699v-2.66h-2.562v-2.66H7.7V24H0V.028Zm51.364 0h7.7v5.32h2.561v-2.66h2.562V.028h7.7v7.996h-2.563v2.66h-2.562v2.66h2.563v2.66h2.561V24h-7.699v-2.66h-2.562v-2.66h-2.562V24h-7.699V.028Zm-28.251 0h7.699V24h-7.7V.028Zm12.837 0v2.66h-2.562v18.638h2.562v2.66h12.838V15.99h-7.7V7.994h7.7V0H35.95v.028Z" clip-rule="evenodd"/>
+          </svg>
+        </div>
+        <div>
+          <h1>CRM Quota Burn-Down Calculator</h1>
+          <p class="header-sub">Monthly MTU burn-down &amp; weekly (Sun–Sat) email forecast with overage costing through the contract reset</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <span class="status-pill"><span class="status-dot"></span>Auto-saved locally</span>
+        <button id="btn-reset-defaults" type="button" class="btn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+            <path d="M3 3v5h5"></path>
+          </svg>
+          Reset to Defaults
+        </button>
+      </div>
+    </header>
+
+    <!-- ===================================================================
+         KPI SUMMARY CARDS (always visible, independent of tabs)
+         =================================================================== -->
+    <section class="kpi-grid" aria-label="Key Performance Indicators">
+      <!-- Card 1: Remaining MTUs -->
+      <div class="card kpi-card">
+        <div>
+          <div class="kpi-top">
+            <span class="kpi-label indigo">Remaining MTUs</span>
+            <span id="kpi-mtu-badge" class="badge badge-indigo tabular">0% used</span>
+          </div>
+          <div id="kpi-mtu-remaining" class="kpi-value tabular">0</div>
+          <div class="progress-track" title="Share of the annual MTU pool used (actuals)">
+            <div id="kpi-mtu-bar" class="progress-fill indigo" style="width: 0%"></div>
+          </div>
+        </div>
+        <div class="kpi-footer tabular">
+          <div class="kpi-row">
+            <span>Projected at Reset</span>
+            <strong id="kpi-mtu-eom">0</strong>
+          </div>
+          <div class="kpi-row">
+            <span>This Month (Actual / Plan)</span>
+            <strong id="kpi-mtu-month" class="text-indigo">—</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 2: Remaining Emails -->
+      <div class="card kpi-card">
+        <div>
+          <div class="kpi-top">
+            <span class="kpi-label emerald">Remaining Emails</span>
+            <span id="kpi-email-badge" class="badge badge-emerald tabular">0% used</span>
+          </div>
+          <div id="kpi-email-remaining" class="kpi-value tabular">0</div>
+          <div class="progress-track" title="Share of the annual email cap used to date">
+            <div id="kpi-email-bar" class="progress-fill emerald" style="width: 0%"></div>
+          </div>
+        </div>
+        <div class="kpi-footer tabular">
+          <div class="kpi-row">
+            <span>Projected at Reset</span>
+            <strong id="kpi-email-eom">0</strong>
+          </div>
+          <div class="kpi-row">
+            <span>This Week's Target</span>
+            <strong id="kpi-email-weekly" class="text-emerald">0</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 3: Estimated Overage Cost -->
+      <div id="kpi-overage-card" class="card kpi-card overage-ok">
+        <div>
+          <div class="kpi-top">
+            <span id="kpi-overage-label" class="kpi-label emerald">Est. Overage Cost</span>
+            <div class="segmented seg-sm" role="group" aria-label="Display Currency">
+              <button id="btn-cur-aud" type="button" class="seg-btn active">AUD</button>
+              <button id="btn-cur-usd" type="button" class="seg-btn">USD</button>
+            </div>
+          </div>
+          <div id="kpi-overage-total" class="kpi-value tabular">A$0.00</div>
+          <div class="kpi-sub tabular" style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+            <span id="kpi-overage-alt">≈ US$0.00</span>
+            <span id="kpi-overage-badge" class="badge badge-emerald">Within Quota</span>
+          </div>
+        </div>
+        <div class="kpi-footer tabular">
+          <div class="kpi-row">
+            <span>MTU Overage (<span id="kpi-mtu-rate-lbl">$0.0014</span>)</span>
+            <strong id="kpi-overage-mtu">0 (A$0.00)</strong>
+          </div>
+          <div class="kpi-row">
+            <span>Email Overage (<span id="kpi-email-rate-lbl">$0.0039</span>)</span>
+            <strong id="kpi-overage-email">0 (A$0.00)</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 4: Time Remaining -->
+      <div class="card kpi-card">
+        <div>
+          <div class="kpi-top">
+            <span class="kpi-label">Time Remaining</span>
+            <span id="kpi-reset-badge" class="badge badge-slate tabular">Mar 15, 2027</span>
+          </div>
+          <div class="kpi-value tabular"><span id="kpi-weeks-left">0</span> <span style="font-size: 15px; font-weight: 500; color: var(--text-muted);">Sun–Sat wks</span></div>
+          <div id="kpi-active-week" class="kpi-sub tabular">This week: —</div>
+        </div>
+        <div class="kpi-footer tabular">
+          <div class="kpi-row">
+            <span>Days Until Reset</span>
+            <strong id="kpi-days-left">0 days</strong>
+          </div>
+          <div class="kpi-row">
+            <span>MTU Months Left</span>
+            <strong id="kpi-months-left">0 months</strong>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         COLLAPSIBLE CONTRACT SETTINGS
+         =================================================================== -->
+    <section class="card controls-card settings-card" aria-label="Contract Settings">
+      <button id="btn-toggle-settings" type="button" class="settings-toggle" aria-expanded="false">
+        <span class="settings-toggle-left">
+          <span class="settings-toggle-title">Contract, Goals &amp; Overage Rates</span>
+          <span class="settings-toggle-sub">Edit the MTU starting pool, annual email cap, monthly MTU goal, reset date, USD overage rates &amp; AUD FX rate</span>
+        </span>
+        <svg id="settings-chevron" class="chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="6 9 12 15 18 9"></polyline>
+        </svg>
+      </button>
+
+      <div id="settings-body" class="settings-body">
+        <div class="field">
+          <label for="input-mtu-pool">MTU Starting Pool (at Dec 1)</label>
+          <input id="input-mtu-pool" type="text" inputmode="numeric" class="input input-sm tabular" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="input-email-cap">Annual Email Cap</label>
+          <input id="input-email-cap" type="text" inputmode="numeric" class="input input-sm tabular" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="input-mtu-goal">Monthly MTU Goal</label>
+          <input id="input-mtu-goal" type="text" inputmode="numeric" class="input input-sm tabular" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="input-reset-date">Contract Reset Date</label>
+          <input id="input-reset-date" type="date" class="input input-sm tabular" />
+        </div>
+        <div class="field">
+          <label for="input-mtu-rate">MTU Overage Rate ($ USD)</label>
+          <input id="input-mtu-rate" type="text" inputmode="decimal" class="input input-sm tabular" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="input-email-rate">Email Overage Rate ($ USD)</label>
+          <input id="input-email-rate" type="text" inputmode="decimal" class="input input-sm tabular" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="input-fx-rate">USD → AUD FX Rate</label>
+          <input id="input-fx-rate" type="text" inputmode="decimal" class="input input-sm tabular" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label>Email Plan Week 1</label>
+          <div id="meta-plan-start" class="field-hint tabular" style="padding-top: 6px;">Sun Nov 29 (fixed in code: PLAN_START_DATE)</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         TABS
+         =================================================================== -->
+    <div class="segmented tab-bar" role="tablist" aria-label="Quota View">
+      <button id="tab-mtu" type="button" role="tab" aria-selected="true" class="seg-btn active">MTUs (Monthly)</button>
+      <button id="tab-email" type="button" role="tab" aria-selected="false" class="seg-btn">Emails (Weekly)</button>
+    </div>
+
+    <!-- ===================================================================
+         TAB 1: MTUs
+         =================================================================== -->
+    <div id="panel-mtu" class="panel" role="tabpanel" aria-labelledby="tab-mtu">
+      <section class="card table-card" aria-label="Monthly MTU Burn-Down">
+        <div class="toolbar">
+          <div class="toolbar-row">
+            <div class="mode-group">
+              <span class="mode-label">MTU Plan:</span>
+              <div class="segmented" role="group" aria-label="MTU Plan Mode">
+                <button id="btn-mtu-goal" type="button" class="seg-btn active">40M/mo Goal</button>
+                <button id="btn-mtu-fit" type="button" class="seg-btn">Fit Remaining Quota</button>
+              </div>
+            </div>
+            <button id="btn-clear-mtu-overrides" type="button" class="btn btn-amber hidden">Clear MTU Overrides</button>
+          </div>
+        </div>
+        <div class="info-banner">
+          <span>MTUs are distinct users per calendar month. Overage is charged only once the annual pool runs out — the monthly goal is a guideline. Enter actuals for the current and past months; a month's total is the higher of its plan and its actual.</span>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Month</th>
+                <th>Month-End MTUs (Plan)</th>
+                <th>Actual MTUs (Month-to-Date)</th>
+                <th class="text-right">Annual Pool Left (EoM)</th>
+                <th class="text-right">Cumul. Overage</th>
+              </tr>
+            </thead>
+            <tbody id="mtu-tbody"></tbody>
+            <tfoot>
+              <tr>
+                <td>Total</td>
+                <td id="foot-mtu-planned" class="text-indigo tabular">0</td>
+                <td class="text-muted">—</td>
+                <td id="foot-mtu-eom" class="text-right tabular">0</td>
+                <td id="foot-mtu-ov" class="text-right tabular">A$0.00</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </section>
+
+      <section class="card chart-card" aria-label="Monthly MTU Burn-Down Chart">
+        <div class="chart-header">
+          <div>
+            <h2>MTU Pool Burn-Down (Monthly)</h2>
+            <p>Annual MTU pool remaining at the end of each month. Values below 0 enter the shaded Overage Zone.</p>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <svg id="mtu-chart" class="chart-svg" viewBox="0 0 820 290" role="img" aria-label="Monthly MTU burn-down chart"></svg>
+          <div id="mtu-chart-tooltip" class="chart-tooltip tabular"></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ===================================================================
+         TAB 2: EMAILS
+         =================================================================== -->
+    <div id="panel-email" class="panel hidden" role="tabpanel" aria-labelledby="tab-email">
+      <section class="card table-card" aria-label="Weekly Email Forecast">
+        <div class="toolbar">
+          <div class="toolbar-row">
+            <div class="inline-field">
+              <label for="input-emails-used">Emails Used to Date</label>
+              <div class="input-wrap">
+                <input id="input-emails-used" type="text" inputmode="numeric" class="input input-sm has-suffix tabular" autocomplete="off" />
+                <span class="input-suffix">Emails</span>
+              </div>
+              <span class="field-hint tabular">of <span id="hint-email-cap">840,000,000</span> cap</span>
+            </div>
+            <div class="mode-group">
+              <button id="btn-clear-email-overrides" type="button" class="btn btn-amber hidden">Clear Overrides</button>
+              <button id="btn-balance" type="button" class="btn btn-primary" title="Split what's left of the cap evenly across unlocked full weeks">Balance</button>
+            </div>
+          </div>
+        </div>
+        <div id="email-banner" class="info-banner">
+          <span id="email-banner-text">—</span>
+          <span id="email-banner-badge" class="badge badge-emerald">Balanced</span>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Week &amp; Sun–Sat Range</th>
+                <th>Month</th>
+                <th>Weekly Emails</th>
+                <th class="text-right">Cumul. Planned</th>
+                <th class="text-right">Remaining vs Cap (EoW)</th>
+                <th class="text-right">Cumul. Overage</th>
+              </tr>
+            </thead>
+            <tbody id="email-tbody"></tbody>
+            <tfoot>
+              <tr>
+                <td colspan="2">Total (<span id="foot-w-count">0</span> weeks)</td>
+                <td id="foot-w-total" class="text-emerald tabular">0</td>
+                <td class="text-right text-muted">—</td>
+                <td id="foot-w-eow" class="text-right tabular">0</td>
+                <td id="foot-w-ov" class="text-right tabular">A$0.00</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </section>
+
+      <section class="card table-card" aria-label="Projected Emails per Month">
+        <div class="toolbar">
+          <div class="toolbar-row">
+            <h2 class="controls-title">Projected Emails per Month</h2>
+            <span class="field-hint">Each week counts toward the month its Sunday falls in</span>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="table-compact">
+            <thead>
+              <tr>
+                <th>Month</th>
+                <th class="text-right">Weeks</th>
+                <th class="text-right">Projected Emails</th>
+                <th class="text-right">Remaining vs Cap (EoM)</th>
+                <th class="text-right">Cumul. Overage</th>
+              </tr>
+            </thead>
+            <tbody id="email-month-tbody"></tbody>
+            <tfoot>
+              <tr>
+                <td>Total</td>
+                <td id="foot-em-weeks" class="text-right tabular">0</td>
+                <td id="foot-em-total" class="text-right text-emerald tabular">0</td>
+                <td id="foot-em-eom" class="text-right tabular">0</td>
+                <td id="foot-em-ov" class="text-right tabular">A$0.00</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </section>
+
+      <section class="card chart-card" aria-label="Weekly Email Burn-Down Chart">
+        <div class="chart-header">
+          <div>
+            <h2>Email Cap Burn-Down (Weekly)</h2>
+            <p>Emails remaining under the annual cap at the end of each Sun–Sat week. Values below 0 enter the shaded Overage Zone.</p>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <svg id="email-chart" class="chart-svg" viewBox="0 0 820 290" role="img" aria-label="Weekly email burn-down chart"></svg>
+          <div id="email-chart-tooltip" class="chart-tooltip tabular"></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 1. DEFAULTS & CONSTANTS
+     *    Edit these values to customize default pools, goals, rates, and dates.
+     * =========================================================================
+     */
+    const DEFAULTS = {
+      MTU_STARTING_POOL: 104509528,    // Remaining annual MTUs at the start of MTU_POOL_START_MONTH
+      EMAIL_TOTAL_CAP: 840000000,      // Annual email quota cap (840M)
+      EMAILS_USED: 0,                  // Emails used to date (deducted from the cap)
+      CONTRACT_RESET_DATE: '2027-03-15', // Last day of the contract period (inclusive, YYYY-MM-DD)
+      MTU_MONTHLY_GOAL: 40000000,      // Monthly MTU guideline (40M) — overage is driven by the annual pool
+      MTU_OVERAGE_RATE_USD: 0.0014,    // USD cost per overage MTU
+      EMAIL_OVERAGE_RATE_USD: 0.0039,  // USD cost per overage email
+      USD_TO_AUD_RATE: 1.54,           // Exchange rate for AUD display
+      MTU_PLAN_MODE: 'goal',           // 'goal' (goal/mo, allows overage) | 'fit' (split remaining pool)
+      CURRENCY: 'AUD'                  // 'AUD' | 'USD' — display currency for all costs
+    };
+
+    // Week 1 of the email plan (a Sunday). Fixed by decision — not saved state.
+    // Edit here to roll the email plan forward.
+    const PLAN_START_DATE = '2026-11-29';
+    // MTU_STARTING_POOL is the pool balance at the start of this month; MTU rows run from here to the reset month.
+    const MTU_POOL_START_MONTH = '2026-12';
+
+    const STORAGE_KEY = 'crm_quota_burndown_v5';
+    const LEGACY_STORAGE_KEY = 'crm_quota_burndown_v4';
+
+    /**
+     * =========================================================================
+     * 2. PARSING & FORMATTING HELPERS
+     * =========================================================================
+     */
+    function asObject(v) {
+      return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+    }
+
+    function asNumber(v, fallback) {
+      return typeof v === 'number' && isFinite(v) ? v : fallback;
+    }
+
+    function parseNumberInput(val, fallback = 0, allowFloat = false) {
+      if (typeof val === 'number') return isFinite(val) ? val : fallback;
+      const cleaned = String(val || '').replace(/,/g, '').trim();
+      if (cleaned === '') return fallback;
+      const num = allowFloat ? parseFloat(cleaned) : parseInt(cleaned, 10);
+      return isFinite(num) ? Math.max(0, num) : fallback;
+    }
+
+    function formatInt(num) {
+      if (!isFinite(num)) return '0';
+      return Math.round(num).toLocaleString('en-US');
+    }
+
+    function formatSignedInt(num) {
+      if (!isFinite(num)) return '0';
+      const rounded = Math.round(num);
+      return (rounded < 0 ? '-' : '') + Math.abs(rounded).toLocaleString('en-US');
+    }
+
+    function formatCompact(num) {
+      if (!isFinite(num)) return '0';
+      const sign = num < 0 ? '-' : '';
+      const abs = Math.abs(num);
+      if (abs >= 1e9) return sign + (abs / 1e9).toFixed(2).replace(/\.?0+$/, '') + 'B';
+      if (abs >= 1e6) return sign + (abs / 1e6).toFixed(1).replace(/\.0$/, '') + 'M';
+      if (abs >= 1e3) return sign + (abs / 1e3).toFixed(0) + 'K';
+      return sign + String(Math.round(abs));
+    }
+
+    /** Formats a USD amount in the requested display currency ('AUD' converts via fx). */
+    function formatMoney(usd, fx, currency) {
+      const safe = isFinite(usd) ? Math.max(0, usd) : 0;
+      const amount = currency === 'USD' ? safe : safe * fx;
+      const prefix = currency === 'USD' ? 'US$' : 'A$';
+      return prefix + amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    /** Safely parses YYYY-MM-DD as local midnight (no UTC shift bugs). */
+    function parseISODate(dateStr) {
+      if (!dateStr || typeof dateStr !== 'string') return null;
+      const parts = dateStr.split('-').map(Number);
+      if (parts.length !== 3 || parts.some((n) => !isFinite(n))) return null;
+      const d = new Date(parts[0], parts[1] - 1, parts[2]);
+      return isNaN(d.getTime()) ? null : d;
+    }
+
+    function toISO(date) {
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    }
+
+    function addDays(date, days) {
+      return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+    }
+
+    function getWeekStartSunday(date) {
+      return addDays(date, -date.getDay());
+    }
+
+    function daysBetweenInclusive(start, end) {
+      const ms = 86400000;
+      const s = Date.UTC(start.getFullYear(), start.getMonth(), start.getDate());
+      const e = Date.UTC(end.getFullYear(), end.getMonth(), end.getDate());
+      return Math.max(0, Math.floor((e - s) / ms) + 1);
+    }
+
+    function monthIdOf(date) {
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+    }
+
+    function monthDate(monthId) {
+      const [y, m] = monthId.split('-').map(Number);
+      return new Date(y, m - 1, 1);
+    }
+
+    function fmtShortDate(d) {
+      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    }
+
+    function fmtMonthDay(d) {
+      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    }
+
+    function fmtWeekdayMonthDay(d) {
+      return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    }
+
+    function getResetDate(s) {
+      return parseISODate(s.contractResetDate) || parseISODate(DEFAULTS.CONTRACT_RESET_DATE);
+    }
+
+    /**
+     * =========================================================================
+     * 3. STATE & PERSISTENCE (resilient to stale/corrupt localStorage)
+     * =========================================================================
+     */
+    function createDefaultState() {
+      return {
+        mtuStartingPool: DEFAULTS.MTU_STARTING_POOL,
+        emailTotalCap: DEFAULTS.EMAIL_TOTAL_CAP,
+        emailsUsed: DEFAULTS.EMAILS_USED,
+        contractResetDate: DEFAULTS.CONTRACT_RESET_DATE,
+        mtuMonthlyGoal: DEFAULTS.MTU_MONTHLY_GOAL,
+        mtuOverageRateUSD: DEFAULTS.MTU_OVERAGE_RATE_USD,
+        emailOverageRateUSD: DEFAULTS.EMAIL_OVERAGE_RATE_USD,
+        usdToAudRate: DEFAULTS.USD_TO_AUD_RATE,
+        mtuPlanMode: DEFAULTS.MTU_PLAN_MODE,
+        currency: DEFAULTS.CURRENCY,
+        mtuActuals: {},   // { 'YYYY-MM': distinct MTUs counted that month (final, or month-to-date) }
+        mtuOverrides: {}, // { 'YYYY-MM': planned month-end MTUs (locks that month) }
+        emailWeeks: {},   // { 'YYYY-MM-DD' (week Sunday): { value, locked } }
+        activeTab: 'mtu'  // 'mtu' | 'email'
+      };
+    }
+
+    function sanitizeState(p) {
+      const base = createDefaultState();
+      return {
+        mtuStartingPool: asNumber(p.mtuStartingPool, base.mtuStartingPool),
+        emailTotalCap: asNumber(p.emailTotalCap, base.emailTotalCap),
+        emailsUsed: asNumber(p.emailsUsed, base.emailsUsed),
+        contractResetDate: parseISODate(p.contractResetDate) ? p.contractResetDate : base.contractResetDate,
+        mtuMonthlyGoal: asNumber(p.mtuMonthlyGoal, base.mtuMonthlyGoal),
+        mtuOverageRateUSD: asNumber(p.mtuOverageRateUSD, base.mtuOverageRateUSD),
+        emailOverageRateUSD: asNumber(p.emailOverageRateUSD, base.emailOverageRateUSD),
+        usdToAudRate: asNumber(p.usdToAudRate, base.usdToAudRate),
+        mtuPlanMode: p.mtuPlanMode === 'fit' ? 'fit' : 'goal',
+        currency: p.currency === 'USD' ? 'USD' : 'AUD',
+        mtuActuals: { ...asObject(p.mtuActuals) },
+        mtuOverrides: { ...asObject(p.mtuOverrides) },
+        emailWeeks: { ...asObject(p.emailWeeks) },
+        activeTab: p.activeTab === 'email' ? 'email' : 'mtu'
+      };
+    }
+
+    /**
+     * v4 → v5: keep MTU actuals, MTU plan overrides, emails used, pool/cap/goal/rates/FX and MTU mode.
+     * Monthly email overrides, the email split mode and the as-of date no longer exist. The old reset date is
+     * dropped on purpose so the new default (15 Mar 2027) applies.
+     */
+    function migrateFromV4(old) {
+      const mtuOverrides = {};
+      Object.entries(asObject(old.overrides)).forEach(([id, ov]) => {
+        if (ov && typeof ov.mtu === 'number' && isFinite(ov.mtu)) mtuOverrides[id] = ov.mtu;
+      });
+      return sanitizeState({
+        mtuStartingPool: old.mtuStartingPool,
+        emailTotalCap: old.emailTotalCap,
+        emailsUsed: old.emailsUsed,
+        mtuMonthlyGoal: old.mtuMonthlyGoal,
+        mtuOverageRateUSD: old.mtuOverageRateUSD,
+        emailOverageRateUSD: old.emailOverageRateUSD,
+        usdToAudRate: old.usdToAudRate,
+        mtuPlanMode: old.mtuPlanMode,
+        mtuActuals: old.mtuActuals,
+        mtuOverrides
+      });
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') return sanitizeState(parsed);
+        }
+        const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
+        if (legacy) {
+          const parsed = JSON.parse(legacy);
+          if (parsed && typeof parsed === 'object') return migrateFromV4(parsed);
+        }
+      } catch (err) {
+        // Fall through to defaults
+      }
+      return createDefaultState();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {
+        // Ignore storage quota or private-mode errors
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 4a. MTU MODEL (monthly grain)
+     * =========================================================================
+     */
+    function generateMtuMonths(reset) {
+      const months = [];
+      const endId = monthIdOf(reset);
+      let d = monthDate(MTU_POOL_START_MONTH);
+      while (monthIdOf(d) <= endId) {
+        months.push({
+          id: monthIdOf(d),
+          label: d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+          shortLabel: d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+        });
+        d = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+      }
+      return months;
+    }
+
+    function equalSplit(items, total, propName) {
+      if (items.length === 0) return;
+      const safeTotal = Math.max(0, Math.round(total));
+      const base = Math.floor(safeTotal / items.length);
+      let rem = safeTotal - base * items.length;
+      items.forEach((it) => {
+        it[propName] = base + (rem > 0 ? 1 : 0);
+        if (rem > 0) rem -= 1;
+      });
+    }
+
+    function calculateMTU(s, today) {
+      const reset = getResetDate(s);
+      const todayMonthId = monthIdOf(today);
+      const mtuPool = Math.max(1, Number(s.mtuStartingPool) || DEFAULTS.MTU_STARTING_POOL);
+      const mtuGoal = Math.max(0, Number(s.mtuMonthlyGoal) || 0);
+      const rateUSD = Math.max(0, Number(s.mtuOverageRateUSD) || 0);
+      const actuals = asObject(s.mtuActuals);
+      const overrides = asObject(s.mtuOverrides);
+
+      // Month status follows the real calendar: ended months are closed (use actuals),
+      // the current month uses max(plan, actual so far), later months use the plan.
+      const months = generateMtuMonths(reset).map((m) => {
+        const isClosed = m.id < todayMonthId;
+        const isCurrent = m.id === todayMonthId;
+        const canEnterActual = isClosed || isCurrent;
+        const ov = overrides[m.id];
+        return {
+          ...m,
+          isClosed,
+          isCurrent,
+          isOpen: !isClosed,
+          canEnterActual,
+          status: isClosed ? 'completed' : (isCurrent ? 'current' : 'upcoming'),
+          mtuActual: canEnterActual ? Math.max(0, Math.round(Number(actuals[m.id]) || 0)) : 0,
+          mtuOverride: typeof ov === 'number' && isFinite(ov) ? Math.max(0, Math.round(ov)) : null,
+          plannedMTUs: 0,
+          mtuTotal: 0,
+          eomMTUs: 0,
+          cumulOverageUSD: 0
+        };
+      });
+
+      const openMonths = months.filter((m) => m.isOpen);
+
+      if (s.mtuPlanMode === 'fit') {
+        // Split what's left of the pool equally across open months, honouring locks and actuals-to-date
+        const closedActualTotal = months.filter((m) => m.isClosed).reduce((sum, m) => sum + m.mtuActual, 0);
+        let remainingForPlan = mtuPool - closedActualTotal;
+        const pending = [];
+        openMonths.forEach((m) => {
+          if (m.mtuOverride !== null) {
+            m.plannedMTUs = m.mtuOverride;
+            remainingForPlan -= Math.max(m.plannedMTUs, m.mtuActual);
+          } else {
+            pending.push(m);
+          }
+        });
+        // A month whose actuals already exceed its equal share is fixed at its actuals
+        let floored = true;
+        while (floored && pending.length > 0) {
+          floored = false;
+          const share = Math.max(0, remainingForPlan) / pending.length;
+          const idx = pending.findIndex((m) => m.mtuActual > share);
+          if (idx !== -1) {
+            const [m] = pending.splice(idx, 1);
+            m.plannedMTUs = m.mtuActual;
+            remainingForPlan -= m.mtuActual;
+            floored = true;
+          }
+        }
+        equalSplit(pending, Math.max(0, remainingForPlan), 'plannedMTUs');
+      } else {
+        openMonths.forEach((m) => {
+          m.plannedMTUs = m.mtuOverride !== null ? m.mtuOverride : Math.max(Math.round(mtuGoal), m.mtuActual);
+        });
+      }
+
+      let run = mtuPool;
+      months.forEach((m) => {
+        if (m.isClosed) {
+          m.plannedMTUs = m.mtuActual;
+          m.mtuTotal = m.mtuActual;
+        } else {
+          m.mtuTotal = Math.max(m.plannedMTUs, m.mtuActual);
+        }
+        run -= m.mtuTotal;
+        m.eomMTUs = run;
+        m.cumulOverageUSD = Math.max(0, -run) * rateUSD;
+      });
+
+      const mtusUsed = months.reduce((sum, m) => sum + m.mtuActual, 0);
+      const finalEoM = run;
+      const projOverage = Math.max(0, -finalEoM);
+
+      return {
+        reset,
+        mtuPool,
+        mtuGoal,
+        rateUSD,
+        months,
+        openMonths,
+        mtusUsed,
+        rawRemaining: mtuPool - mtusUsed,
+        totalPlanned: months.reduce((sum, m) => sum + m.mtuTotal, 0),
+        finalEoM,
+        projOverage,
+        overageUSD: projOverage * rateUSD,
+        currentMonth: months.find((m) => m.isCurrent) || null,
+        hasOverride: openMonths.some((m) => m.mtuOverride !== null)
+      };
+    }
+
+    /**
+     * =========================================================================
+     * 4b. EMAIL MODEL (weekly grain, spreadsheet-like)
+     *     Week values are stored in state and stay put when another week is edited.
+     *     "Balance" re-splits (cap − used − locked weeks) evenly across unlocked full weeks.
+     * =========================================================================
+     */
+    function generateEmailWeeks(reset) {
+      const weeks = [];
+      let sun = getWeekStartSunday(parseISODate(PLAN_START_DATE));
+      let n = 1;
+      while (sun <= reset) {
+        const sat = addDays(sun, 6);
+        const end = sat > reset ? reset : sat;
+        const days = daysBetweenInclusive(sun, end);
+        weeks.push({
+          key: toISO(sun),
+          weekNum: n,
+          sunday: sun,
+          endDate: end,
+          daysInWeek: days,
+          isStub: days < 7,
+          monthId: monthIdOf(sun), // weeks belong to the month their Sunday falls in
+          monthLabel: sun.toLocaleDateString('en-US', { month: 'short', year: 'numeric' }),
+          rangeLabel: `${fmtMonthDay(sun)} – ${fmtMonthDay(end)}`,
+          fullRangeLabel: `${fmtWeekdayMonthDay(sun)} – ${fmtWeekdayMonthDay(end)}`
+        });
+        sun = addDays(sun, 7);
+        n += 1;
+      }
+      return weeks;
+    }
+
+    function emailBasics(s) {
+      return {
+        cap: Math.max(1, Number(s.emailTotalCap) || DEFAULTS.EMAIL_TOTAL_CAP),
+        used: Math.max(0, Number(s.emailsUsed) || 0),
+        rateUSD: Math.max(0, Number(s.emailOverageRateUSD) || 0)
+      };
+    }
+
+    function readEmailWeek(s, key) {
+      const e = asObject(s.emailWeeks)[key];
+      const hasValue = e && typeof e.value === 'number' && isFinite(e.value);
+      return { value: hasValue ? Math.max(0, Math.round(e.value)) : null, locked: !!(e && e.locked && hasValue) };
+    }
+
+    /** Returns { weekKey: value } for what Balance would produce (pure; does not touch state). */
+    function computeBalancedValues(s, weeks) {
+      const { cap, used } = emailBasics(s);
+      const out = {};
+      let lockedSum = 0;
+      const eligible = [];
+      weeks.forEach((w) => {
+        const e = readEmailWeek(s, w.key);
+        if (e.locked) {
+          out[w.key] = e.value;
+          lockedSum += e.value;
+        } else if (w.isStub) {
+          out[w.key] = 0; // short final week is excluded from the auto split
+        } else {
+          eligible.push(w.key);
+        }
+      });
+      const target = Math.max(0, cap - used - lockedSum);
+      if (eligible.length > 0) {
+        const base = Math.floor(target / eligible.length);
+        let rem = target - base * eligible.length;
+        eligible.forEach((k) => {
+          out[k] = base + (rem > 0 ? 1 : 0);
+          if (rem > 0) rem -= 1;
+        });
+      }
+      return out;
+    }
+
+    function balanceEmailWeeks(s) {
+      const weeks = generateEmailWeeks(getResetDate(s));
+      const vals = computeBalancedValues(s, weeks);
+      if (!s.emailWeeks || typeof s.emailWeeks !== 'object') s.emailWeeks = {};
+      weeks.forEach((w) => {
+        s.emailWeeks[w.key] = { value: vals[w.key], locked: readEmailWeek(s, w.key).locked };
+      });
+    }
+
+    /**
+     * First run (no stored week values): balance to seed the plan.
+     * Later, weeks that appear (e.g. the reset date moved) start at 0 — nothing else moves until Balance.
+     */
+    function seedEmailWeeks(s) {
+      const weeks = generateEmailWeeks(getResetDate(s));
+      if (!weeks.some((w) => readEmailWeek(s, w.key).value !== null)) {
+        balanceEmailWeeks(s);
+        return true;
+      }
+      let changed = false;
+      weeks.forEach((w) => {
+        if (readEmailWeek(s, w.key).value === null) {
+          s.emailWeeks[w.key] = { value: 0, locked: false };
+          changed = true;
+        }
+      });
+      return changed;
+    }
+
+    function calculateEmail(s, today) {
+      const reset = getResetDate(s);
+      const { cap, used, rateUSD } = emailBasics(s);
+      const todayISO = toISO(today);
+      const rawRemaining = cap - used;
+
+      const weeks = generateEmailWeeks(reset).map((w) => {
+        const e = readEmailWeek(s, w.key);
+        return { ...w, value: e.value === null ? 0 : e.value, locked: e.locked };
+      });
+      const balanced = computeBalancedValues(s, weeks);
+      const isBalanced = weeks.every((w) => balanced[w.key] === w.value);
+
+      let cumul = 0;
+      weeks.forEach((w) => {
+        cumul += w.value;
+        w.cumulPlanned = cumul;
+        w.eowRemaining = rawRemaining - cumul;
+        w.cumulOverageUSD = Math.max(0, -w.eowRemaining) * rateUSD;
+        w.isCurrentWeek = w.key <= todayISO && todayISO <= toISO(w.endDate);
+        w.isPast = toISO(w.endDate) < todayISO;
+      });
+
+      const months = [];
+      weeks.forEach((w) => {
+        let m = months.find((x) => x.id === w.monthId);
+        if (!m) {
+          m = {
+            id: w.monthId,
+            label: monthDate(w.monthId).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+            shortLabel: monthDate(w.monthId).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }),
+            weekCount: 0,
+            projected: 0
+          };
+          months.push(m);
+        }
+        m.weekCount += 1;
+        m.projected += w.value;
+        m.eomRemaining = w.eowRemaining;
+        m.cumulOverageUSD = w.cumulOverageUSD;
+      });
+
+      const totalPlanned = cumul;
+      const finalRemaining = rawRemaining - totalPlanned;
+      const projOverage = Math.max(0, -finalRemaining);
+
+      return {
+        reset,
+        cap,
+        used,
+        rateUSD,
+        rawRemaining,
+        weeks,
+        months,
+        isBalanced,
+        lockedCount: weeks.filter((w) => w.locked).length,
+        totalPlanned,
+        finalRemaining,
+        projOverage,
+        overageUSD: projOverage * rateUSD,
+        currentWeek: weeks.find((w) => w.isCurrentWeek) || null,
+        weeksLeft: weeks.filter((w) => !w.isPast).length
+      };
+    }
+
+    /**
+     * =========================================================================
+     * 5. PERSISTENT TABLE ROWS (built once per row set so typing never loses focus)
+     * =========================================================================
+     */
+    let mtuRowSig = '';
+    let emailRowSig = '';
+
+    function ensureMtuRows(months) {
+      const sig = months.map((m) => m.id).join('|');
+      if (sig === mtuRowSig) return;
+      mtuRowSig = sig;
+      document.getElementById('mtu-tbody').innerHTML = months.map((m) => `
+        <tr id="row-m-${m.id}">
+          <td>
+            <div class="font-semibold">${m.label}</div>
+            <div class="cell-badges" style="margin-top: 4px;">
+              <span id="m-status-${m.id}" class="badge badge-slate">Upcoming</span>
+            </div>
+          </td>
+          <td>
+            <div class="override-cell" id="m-mtu-wrap-${m.id}">
+              <div class="override-input-row">
+                <input id="m-mtu-in-${m.id}" type="text" inputmode="numeric" class="override-input tabular"
+                  data-month="${m.id}" data-field="mtu" aria-label="${m.label} planned MTUs" autocomplete="off" />
+                <button id="m-mtu-unlock-${m.id}" type="button" class="unlock-btn hidden"
+                  data-unlock-month="${m.id}" title="Clear MTU override">&times;</button>
+              </div>
+              <div class="cell-badges">
+                <span id="m-mtu-lock-badge-${m.id}" class="badge badge-amber hidden">Locked</span>
+                <span id="m-mtu-goal-badge-${m.id}" class="badge badge-amber hidden">Above goal</span>
+              </div>
+            </div>
+            <span id="m-mtu-done-${m.id}" class="text-muted tabular hidden">0</span>
+          </td>
+          <td>
+            <div class="override-cell" id="m-mtu-act-wrap-${m.id}">
+              <div class="override-input-row">
+                <input id="m-mtu-act-in-${m.id}" type="text" inputmode="numeric" class="override-input tabular"
+                  data-month="${m.id}" data-field="actual" aria-label="${m.label} actual MTUs" autocomplete="off" />
+              </div>
+            </div>
+            <span id="m-mtu-act-na-${m.id}" class="text-muted tabular">—</span>
+          </td>
+          <td class="text-right tabular">
+            <div id="m-mtu-eom-${m.id}" class="font-semibold">0</div>
+            <span id="m-mtu-ov-pill-${m.id}" class="badge badge-rose hidden" style="margin-top: 3px;">Overage</span>
+          </td>
+          <td id="m-ov-${m.id}" class="text-right font-semibold tabular">A$0.00</td>
+        </tr>
+      `).join('');
+    }
+
+    function ensureEmailRows(weeks) {
+      const sig = weeks.map((w) => w.key).join('|');
+      if (sig === emailRowSig) return;
+      emailRowSig = sig;
+      const tbody = document.getElementById('email-tbody');
+      if (weeks.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 28px; color: var(--text-muted);">No Sun–Sat weeks between the plan start and the contract reset date.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = weeks.map((w) => `
+        <tr id="row-w-${w.key}">
+          <td class="tabular">
+            <span class="font-bold">W${w.weekNum}</span>
+            <span style="margin-left: 6px;">${w.rangeLabel}</span>
+            <span id="w-cur-${w.key}" class="badge badge-indigo hidden" style="margin-left: 6px;">Current Week</span>
+            ${w.isStub ? `<span class="badge badge-slate" style="margin-left: 6px;" title="Short final week — excluded from Balance unless you set it">${w.daysInWeek}-day stub</span>` : ''}
+          </td>
+          <td class="text-muted">${w.monthLabel}</td>
+          <td>
+            <div class="override-cell">
+              <div class="override-input-row">
+                <input id="w-in-${w.key}" type="text" inputmode="numeric" class="override-input tabular"
+                  data-week="${w.key}" aria-label="W${w.weekNum} planned emails" autocomplete="off" />
+                <button id="w-unlock-${w.key}" type="button" class="unlock-btn hidden"
+                  data-unlock-week="${w.key}" title="Unlock (value is kept until the next Balance)">&times;</button>
+              </div>
+            </div>
+          </td>
+          <td id="w-cumul-${w.key}" class="text-right tabular">0</td>
+          <td class="text-right tabular">
+            <div id="w-eow-${w.key}" class="font-semibold">0</div>
+            <span id="w-ov-pill-${w.key}" class="badge badge-rose hidden" style="margin-top: 3px;">Overage</span>
+          </td>
+          <td id="w-ov-${w.key}" class="text-right font-semibold tabular">A$0.00</td>
+        </tr>
+      `).join('');
+    }
+
+    /**
+     * =========================================================================
+     * 6. RENDERING (in-place updates, zero focus loss)
+     * =========================================================================
+     */
+    function setInputValueIfNotFocused(id, formattedVal) {
+      const el = document.getElementById(id);
+      if (el && document.activeElement !== el) el.value = formattedVal;
+    }
+
+    function setSignedCell(el, value, baseClass) {
+      el.textContent = formatSignedInt(value);
+      el.className = `${baseClass} ${value < 0 ? 'text-rose' : 'text-emerald'}`;
+    }
+
+    function setMoneyCell(el, usd, fx, cur, baseClass) {
+      el.textContent = formatMoney(usd, fx, cur);
+      el.className = `${baseClass} ${usd > 0 ? 'text-rose' : 'text-emerald'}`;
+    }
+
+    function syncControlInputs() {
+      setInputValueIfNotFocused('input-emails-used', formatInt(state.emailsUsed));
+      setInputValueIfNotFocused('input-mtu-pool', formatInt(state.mtuStartingPool));
+      setInputValueIfNotFocused('input-email-cap', formatInt(state.emailTotalCap));
+      setInputValueIfNotFocused('input-mtu-goal', formatInt(state.mtuMonthlyGoal));
+      setInputValueIfNotFocused('input-reset-date', state.contractResetDate);
+      setInputValueIfNotFocused('input-mtu-rate', String(state.mtuOverageRateUSD));
+      setInputValueIfNotFocused('input-email-rate', String(state.emailOverageRateUSD));
+      setInputValueIfNotFocused('input-fx-rate', String(state.usdToAudRate));
+      document.getElementById('meta-plan-start').textContent =
+        `${fmtWeekdayMonthDay(parseISODate(PLAN_START_DATE))} (fixed in code: PLAN_START_DATE)`;
+    }
+
+    function renderToggles() {
+      const isMtu = state.activeTab === 'mtu';
+      [['tab-mtu', isMtu], ['tab-email', !isMtu]].forEach(([id, on]) => {
+        const el = document.getElementById(id);
+        el.classList.toggle('active', on);
+        el.setAttribute('aria-selected', String(on));
+      });
+      document.getElementById('panel-mtu').classList.toggle('hidden', !isMtu);
+      document.getElementById('panel-email').classList.toggle('hidden', isMtu);
+
+      document.getElementById('btn-mtu-goal').classList.toggle('active', state.mtuPlanMode === 'goal');
+      document.getElementById('btn-mtu-fit').classList.toggle('active', state.mtuPlanMode === 'fit');
+      document.getElementById('btn-mtu-goal').textContent = `${formatCompact(state.mtuMonthlyGoal)}/mo Goal`;
+
+      document.getElementById('btn-cur-aud').classList.toggle('active', state.currency === 'AUD');
+      document.getElementById('btn-cur-usd').classList.toggle('active', state.currency === 'USD');
+    }
+
+    function renderKPIs(mtu, email, today, fx, cur) {
+      // Card 1: Remaining MTUs (bar fills as the pool is used)
+      const mtuUsedPct = Math.max(0, (mtu.mtusUsed / mtu.mtuPool) * 100);
+      const mtuOver = mtu.rawRemaining < 0;
+      document.getElementById('kpi-mtu-remaining').textContent = formatSignedInt(mtu.rawRemaining);
+      const mtuBadge = document.getElementById('kpi-mtu-badge');
+      mtuBadge.textContent = mtuOver ? 'Over Pool' : `${mtuUsedPct.toFixed(1)}% used`;
+      mtuBadge.className = mtuOver ? 'badge badge-rose tabular' : 'badge badge-indigo tabular';
+      const mtuBar = document.getElementById('kpi-mtu-bar');
+      mtuBar.style.width = `${Math.min(100, mtuUsedPct)}%`;
+      mtuBar.className = mtuUsedPct >= 100 ? 'progress-fill rose' : 'progress-fill indigo';
+      setSignedCell(document.getElementById('kpi-mtu-eom'), mtu.finalEoM, '');
+      document.getElementById('kpi-mtu-month').textContent = mtu.currentMonth
+        ? `${formatCompact(mtu.currentMonth.mtuActual)} / ${formatCompact(mtu.currentMonth.mtuTotal)}`
+        : '—';
+
+      // Card 2: Remaining Emails (bar fills as the cap is used)
+      const emailUsedPct = Math.max(0, (email.used / email.cap) * 100);
+      const emailOver = email.rawRemaining < 0;
+      document.getElementById('kpi-email-remaining').textContent = formatSignedInt(email.rawRemaining);
+      const emailBadge = document.getElementById('kpi-email-badge');
+      emailBadge.textContent = emailOver ? 'Over Cap' : `${emailUsedPct.toFixed(1)}% used`;
+      emailBadge.className = emailOver ? 'badge badge-rose tabular' : 'badge badge-emerald tabular';
+      const emailBar = document.getElementById('kpi-email-bar');
+      emailBar.style.width = `${Math.min(100, emailUsedPct)}%`;
+      emailBar.className = emailUsedPct >= 100 ? 'progress-fill rose' : 'progress-fill emerald';
+      setSignedCell(document.getElementById('kpi-email-eom'), email.finalRemaining, '');
+      const thisWeek = email.currentWeek || email.weeks[0] || null;
+      document.getElementById('kpi-email-weekly').textContent = thisWeek ? formatInt(thisWeek.value) : '—';
+
+      // Card 3: Combined overage cost
+      const totalUSD = mtu.overageUSD + email.overageUSD;
+      const hasOverage = totalUSD > 0;
+      document.getElementById('kpi-overage-card').className =
+        hasOverage ? 'card kpi-card overage-alert' : 'card kpi-card overage-ok';
+      document.getElementById('kpi-overage-label').className = hasOverage ? 'kpi-label rose' : 'kpi-label emerald';
+      const ovBadge = document.getElementById('kpi-overage-badge');
+      ovBadge.textContent = hasOverage ? 'Overage Projected' : 'Within Quota';
+      ovBadge.className = hasOverage ? 'badge badge-rose' : 'badge badge-emerald';
+      const ovTotal = document.getElementById('kpi-overage-total');
+      ovTotal.textContent = formatMoney(totalUSD, fx, cur);
+      ovTotal.className = `kpi-value tabular ${hasOverage ? 'text-rose' : 'text-emerald'}`;
+      const altCur = cur === 'USD' ? 'AUD' : 'USD';
+      document.getElementById('kpi-overage-alt').textContent =
+        `≈ ${formatMoney(totalUSD, fx, altCur)} (1 USD = ${fx.toFixed(2)} AUD)`;
+      document.getElementById('kpi-mtu-rate-lbl').textContent = `$${mtu.rateUSD}`;
+      document.getElementById('kpi-email-rate-lbl').textContent = `$${email.rateUSD}`;
+      document.getElementById('kpi-overage-mtu').textContent =
+        `${formatCompact(mtu.projOverage)} (${formatMoney(mtu.overageUSD, fx, cur)})`;
+      document.getElementById('kpi-overage-email').textContent =
+        `${formatCompact(email.projOverage)} (${formatMoney(email.overageUSD, fx, cur)})`;
+
+      // Card 4: Time remaining
+      const reset = email.reset;
+      const daysLeft = today <= reset ? daysBetweenInclusive(today, reset) : 0;
+      document.getElementById('kpi-reset-badge').textContent = fmtShortDate(reset);
+      document.getElementById('kpi-weeks-left').textContent = String(email.weeksLeft);
+      document.getElementById('kpi-active-week').textContent = email.currentWeek
+        ? `This week: W${email.currentWeek.weekNum} · ${email.currentWeek.fullRangeLabel}`
+        : 'This week: outside the plan period';
+      document.getElementById('kpi-days-left').textContent = `${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}`;
+      const ml = mtu.openMonths.length;
+      document.getElementById('kpi-months-left').textContent = `${ml} ${ml === 1 ? 'month' : 'months'}`;
+    }
+
+    function renderMtuTab(c, fx, cur) {
+      ensureMtuRows(c.months);
+
+      c.months.forEach((m) => {
+        document.getElementById(`row-m-${m.id}`).className = m.status === 'completed' ? 'row-completed' : '';
+        const statusEl = document.getElementById(`m-status-${m.id}`);
+        statusEl.textContent = m.status === 'completed' ? 'Completed' : (m.status === 'current' ? 'Current' : 'Upcoming');
+        statusEl.className = m.status === 'current' ? 'badge badge-indigo' : 'badge badge-slate';
+
+        const locked = m.isOpen && m.mtuOverride !== null;
+        document.getElementById(`m-mtu-wrap-${m.id}`).classList.toggle('hidden', !m.isOpen);
+        const doneEl = document.getElementById(`m-mtu-done-${m.id}`);
+        doneEl.classList.toggle('hidden', m.isOpen);
+        doneEl.textContent = `${formatInt(m.mtuActual)} (final)`;
+
+        setInputValueIfNotFocused(`m-mtu-in-${m.id}`, formatInt(m.plannedMTUs));
+        document.getElementById(`m-mtu-in-${m.id}`).classList.toggle('locked', locked);
+        document.getElementById(`m-mtu-unlock-${m.id}`).classList.toggle('hidden', !locked);
+        document.getElementById(`m-mtu-lock-badge-${m.id}`).classList.toggle('hidden', !locked);
+
+        const aboveGoal = m.isOpen && c.mtuGoal > 0 && m.mtuTotal > c.mtuGoal;
+        const goalBadge = document.getElementById(`m-mtu-goal-badge-${m.id}`);
+        goalBadge.textContent = `Above ${formatCompact(c.mtuGoal)} guideline`;
+        goalBadge.classList.toggle('hidden', !aboveGoal);
+
+        document.getElementById(`m-mtu-act-wrap-${m.id}`).classList.toggle('hidden', !m.canEnterActual);
+        document.getElementById(`m-mtu-act-na-${m.id}`).classList.toggle('hidden', m.canEnterActual);
+        setInputValueIfNotFocused(`m-mtu-act-in-${m.id}`, formatInt(m.mtuActual));
+
+        const eomEl = document.getElementById(`m-mtu-eom-${m.id}`);
+        eomEl.textContent = formatSignedInt(m.eomMTUs);
+        eomEl.className = m.eomMTUs < 0 ? 'font-semibold text-rose' : 'font-semibold';
+        document.getElementById(`m-mtu-ov-pill-${m.id}`).classList.toggle('hidden', m.eomMTUs >= 0);
+
+        setMoneyCell(document.getElementById(`m-ov-${m.id}`), m.cumulOverageUSD, fx, cur, 'text-right font-semibold tabular');
+      });
+
+      document.getElementById('foot-mtu-planned').textContent = formatInt(c.totalPlanned);
+      setSignedCell(document.getElementById('foot-mtu-eom'), c.finalEoM, 'text-right tabular');
+      setMoneyCell(document.getElementById('foot-mtu-ov'), c.overageUSD, fx, cur, 'text-right tabular');
+      document.getElementById('btn-clear-mtu-overrides').classList.toggle('hidden', !c.hasOverride);
+
+      // Monthly chart
+      const points = [{
+        label: 'Start',
+        title: `Pool at ${fmtShortDate(monthDate(MTU_POOL_START_MONTH))}`,
+        values: { mtu: c.mtuPool },
+        rows: [{ label: 'Annual pool', value: formatInt(c.mtuPool), color: '#c7d2fe' }]
+      }];
+      c.months.forEach((m) => {
+        points.push({
+          label: m.shortLabel.split(' ')[0],
+          title: `${m.label}${m.isClosed ? ' (closed)' : ''}`,
+          values: { mtu: m.eomMTUs },
+          rows: [
+            { label: 'Month total MTUs:', value: formatInt(m.mtuTotal), color: '#a5b4fc' },
+            { label: 'Actual so far:', value: m.canEnterActual ? formatInt(m.mtuActual) : '—', color: '#e2e8f0' },
+            { divider: true },
+            { label: 'Pool left EoM:', value: formatSignedInt(m.eomMTUs), color: m.eomMTUs < 0 ? '#fda4af' : '#c7d2fe' },
+            { label: 'Cumul. overage:', value: formatMoney(m.cumulOverageUSD, fx, cur), color: m.cumulOverageUSD > 0 ? '#fda4af' : '#6ee7b7' }
+          ]
+        });
+      });
+      renderLineChart('mtu-chart', 'mtu-chart-tooltip', points, [{ key: 'mtu', color: '#4f46e5' }]);
+    }
+
+    function renderEmailTab(c, fx, cur) {
+      ensureEmailRows(c.weeks);
+      document.getElementById('hint-email-cap').textContent = formatInt(c.cap);
+
+      // Balance banner: planned vs what's left under the cap
+      const target = Math.max(0, c.rawRemaining);
+      const diff = c.totalPlanned - target;
+      let diffText;
+      if (diff > 0) diffText = `<strong class="text-rose">${formatInt(diff)} over cap</strong>`;
+      else if (diff < 0) diffText = `<strong>${formatInt(-diff)} unallocated</strong>`;
+      else diffText = '<strong>exactly on cap</strong>';
+      document.getElementById('email-banner-text').innerHTML =
+        `Planned <strong class="tabular">${formatInt(c.totalPlanned)}</strong> vs remaining under cap <strong class="tabular">${formatInt(target)}</strong> — ${diffText}. ` +
+        `Amber weeks were set manually and are kept when you click Balance.`;
+      const banner = document.getElementById('email-banner');
+      banner.className = `info-banner ${diff > 0 ? 'alert' : (c.isBalanced ? '' : 'warn')}`;
+      const badge = document.getElementById('email-banner-badge');
+      badge.textContent = c.isBalanced ? 'Balanced' : 'Not balanced — click Balance';
+      badge.className = c.isBalanced ? 'badge badge-emerald' : 'badge badge-amber';
+      document.getElementById('btn-balance').classList.toggle('attention', !c.isBalanced);
+      document.getElementById('btn-clear-email-overrides').classList.toggle('hidden', c.lockedCount === 0);
+
+      // Weekly rows
+      c.weeks.forEach((w) => {
+        const over = w.eowRemaining < 0;
+        document.getElementById(`row-w-${w.key}`).className =
+          over ? 'row-overage' : (w.isCurrentWeek ? 'row-current-week' : (w.isPast ? 'row-completed' : ''));
+        document.getElementById(`w-cur-${w.key}`).classList.toggle('hidden', !w.isCurrentWeek);
+        setInputValueIfNotFocused(`w-in-${w.key}`, formatInt(w.value));
+        document.getElementById(`w-in-${w.key}`).classList.toggle('locked', w.locked);
+        document.getElementById(`w-unlock-${w.key}`).classList.toggle('hidden', !w.locked);
+        document.getElementById(`w-cumul-${w.key}`).textContent = formatInt(w.cumulPlanned);
+        const eowEl = document.getElementById(`w-eow-${w.key}`);
+        eowEl.textContent = formatSignedInt(w.eowRemaining);
+        eowEl.className = over ? 'font-semibold text-rose' : 'font-semibold';
+        document.getElementById(`w-ov-pill-${w.key}`).classList.toggle('hidden', !over);
+        setMoneyCell(document.getElementById(`w-ov-${w.key}`), w.cumulOverageUSD, fx, cur, 'text-right font-semibold tabular');
+      });
+
+      document.getElementById('foot-w-count').textContent = String(c.weeks.length);
+      document.getElementById('foot-w-total').textContent = formatInt(c.totalPlanned);
+      setSignedCell(document.getElementById('foot-w-eow'), c.finalRemaining, 'text-right tabular');
+      setMoneyCell(document.getElementById('foot-w-ov'), c.overageUSD, fx, cur, 'text-right tabular');
+
+      // Monthly projection (read-only)
+      document.getElementById('email-month-tbody').innerHTML = c.months.map((m) => `
+        <tr class="${m.eomRemaining < 0 ? 'row-overage' : ''}">
+          <td class="font-semibold">${m.label}</td>
+          <td class="text-right tabular">${m.weekCount}</td>
+          <td class="text-right font-semibold text-emerald tabular">${formatInt(m.projected)}</td>
+          <td class="text-right tabular ${m.eomRemaining < 0 ? 'font-bold text-rose' : ''}">${formatSignedInt(m.eomRemaining)}</td>
+          <td class="text-right font-semibold tabular ${m.cumulOverageUSD > 0 ? 'text-rose' : 'text-emerald'}">${formatMoney(m.cumulOverageUSD, fx, cur)}</td>
+        </tr>
+      `).join('');
+      document.getElementById('foot-em-weeks').textContent = String(c.weeks.length);
+      document.getElementById('foot-em-total').textContent = formatInt(c.totalPlanned);
+      setSignedCell(document.getElementById('foot-em-eom'), c.finalRemaining, 'text-right tabular');
+      setMoneyCell(document.getElementById('foot-em-ov'), c.overageUSD, fx, cur, 'text-right tabular');
+
+      // Weekly chart
+      const points = [{
+        label: 'Now',
+        title: `Before W1 · ${formatInt(c.used)} used to date`,
+        values: { email: c.rawRemaining },
+        rows: [{ label: 'Remaining under cap:', value: formatSignedInt(c.rawRemaining), color: c.rawRemaining < 0 ? '#fda4af' : '#a7f3d0' }]
+      }];
+      c.weeks.forEach((w) => {
+        points.push({
+          label: `W${w.weekNum}`,
+          title: `W${w.weekNum} — ${w.fullRangeLabel}`,
+          values: { email: w.eowRemaining },
+          rows: [
+            { label: 'Weekly emails:', value: formatInt(w.value) + (w.locked ? ' (set)' : ''), color: '#6ee7b7' },
+            { divider: true },
+            { label: 'Remaining EoW:', value: formatSignedInt(w.eowRemaining), color: w.eowRemaining < 0 ? '#fda4af' : '#a7f3d0' },
+            { label: 'Cumul. overage:', value: formatMoney(w.cumulOverageUSD, fx, cur), color: w.cumulOverageUSD > 0 ? '#fda4af' : '#6ee7b7' }
+          ]
+        });
+      });
+      renderLineChart('email-chart', 'email-chart-tooltip', points, [{ key: 'email', color: '#059669' }]);
+    }
+
+    /**
+     * =========================================================================
+     * 7. SVG LINE CHART (shared by both tabs; supports a negative Overage Zone)
+     *    points: [{ label, title, values: { [seriesKey]: number }, rows: [{label, value, color} | {divider}] }]
+     *    series: [{ key, color }]
+     * =========================================================================
+     */
+    function renderLineChart(svgId, tooltipId, points, series) {
+      const svg = document.getElementById(svgId);
+      const tooltip = document.getElementById(tooltipId);
+      const W = 820;
+      const H = 290;
+      const padL = 72;
+      const padR = 24;
+      const padT = 22;
+      const padB = 38;
+      const chartW = W - padL - padR;
+      const chartH = H - padT - padB;
+
+      let rawMax = 0;
+      let rawMin = 0;
+      points.forEach((p) => series.forEach((s) => {
+        rawMax = Math.max(rawMax, p.values[s.key]);
+        rawMin = Math.min(rawMin, p.values[s.key]);
+      }));
+      const maxY = rawMax > 0 ? rawMax * 1.05 : 1;
+      const minY = rawMin < 0 ? rawMin * 1.15 : 0;
+      const spanY = Math.max(1, maxY - minY);
+
+      const xPos = (i) => (points.length <= 1 ? padL + chartW / 2 : padL + (i / (points.length - 1)) * chartW);
+      const yPos = (v) => padT + chartH - ((v - minY) / spanY) * chartH;
+      const zeroY = yPos(0);
+
+      let out = '';
+      if (minY < 0) {
+        out += `<rect x="${padL}" y="${zeroY}" width="${chartW}" height="${Math.max(0, padT + chartH - zeroY)}" fill="#fff1f2" />`;
+        out += `<text x="${W - padR - 8}" y="${padT + chartH - 8}" text-anchor="end" fill="#e11d48" font-size="10.5" font-weight="700" opacity="0.85">OVERAGE ZONE</text>`;
+      }
+
+      const ticks = 4;
+      for (let t = 0; t <= ticks; t++) {
+        const val = minY + (spanY * t) / ticks;
+        const y = yPos(val);
+        out += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="4 4" />`;
+        out += `<text x="${padL - 10}" y="${y + 4}" text-anchor="end" fill="${val < 0 ? '#e11d48' : '#64748b'}" font-size="11">${formatCompact(val)}</text>`;
+      }
+
+      out += `<line x1="${padL}" y1="${zeroY}" x2="${W - padR}" y2="${zeroY}" stroke="${minY < 0 ? '#e11d48' : '#94a3b8'}" stroke-width="1.6" stroke-dasharray="${minY < 0 ? '6 4' : '0'}" />`;
+      if (minY < 0) {
+        out += `<text x="${padL + 6}" y="${zeroY - 6}" fill="#e11d48" font-size="10.5" font-weight="700">Quota Limit (0)</text>`;
+      }
+
+      if (points.length > 1) {
+        series.forEach((s) => {
+          const d = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${xPos(i)} ${yPos(p.values[s.key])}`).join(' ');
+          out += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />`;
+        });
+      }
+
+      const step = points.length > 12 ? 2 : 1;
+      const zoneW = points.length > 1 ? chartW / (points.length - 1) : 60;
+      points.forEach((p, i) => {
+        const x = xPos(i);
+        if (i === 0 || i === points.length - 1 || i % step === 0) {
+          out += `<text x="${x}" y="${H - 10}" text-anchor="middle" fill="#64748b" font-size="11" font-weight="600">${p.label}</text>`;
+        }
+        series.forEach((s) => {
+          const v = p.values[s.key];
+          out += `<circle cx="${x}" cy="${yPos(v)}" r="4" fill="#ffffff" stroke="${v < 0 ? '#e11d48' : s.color}" stroke-width="2.2" />`;
+        });
+        out += `<rect x="${x - zoneW / 2}" y="${padT}" width="${zoneW}" height="${chartH}" fill="transparent" class="hover-zone" data-idx="${i}" style="cursor: pointer;" />`;
+      });
+
+      svg.innerHTML = out;
+
+      svg.querySelectorAll('.hover-zone').forEach((zone) => {
+        zone.addEventListener('mouseenter', () => {
+          const i = Number(zone.getAttribute('data-idx'));
+          const p = points[i];
+          tooltip.innerHTML = `<div class="tooltip-title">${p.title}</div>` + p.rows.map((r) => (r.divider
+            ? '<div class="tooltip-divider"></div>'
+            : `<div class="tooltip-row"><span>${r.label}</span><strong style="color:${r.color}">${r.value}</strong></div>`)).join('');
+          tooltip.style.display = 'block';
+          const rect = svg.getBoundingClientRect();
+          const px = (xPos(i) / W) * rect.width;
+          tooltip.style.left = `${Math.min(Math.max(8, px - 115), Math.max(8, rect.width - 245))}px`;
+          tooltip.style.top = '8px';
+        });
+        zone.addEventListener('mouseleave', () => {
+          tooltip.style.display = 'none';
+        });
+      });
+    }
+
+    function renderAll() {
+      const today = new Date();
+      const fx = Math.max(0.01, Number(state.usdToAudRate) || DEFAULTS.USD_TO_AUD_RATE);
+      const cur = state.currency;
+      const mtu = calculateMTU(state, today);
+      const email = calculateEmail(state, today);
+      renderToggles();
+      renderKPIs(mtu, email, today, fx, cur);
+      renderMtuTab(mtu, fx, cur);
+      renderEmailTab(email, fx, cur);
+    }
+
+    /**
+     * =========================================================================
+     * 8. EVENT BINDINGS
+     * =========================================================================
+     */
+    let toastTimeout = null;
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => el.classList.remove('show'), 2000);
+    }
+
+    function commit() {
+      saveState();
+      renderAll();
+    }
+
+    function bindNumericInput(id, stateKey, { allowFloat = false, minVal = 0 } = {}) {
+      const el = document.getElementById(id);
+      el.addEventListener('input', () => {
+        state[stateKey] = Math.max(minVal, parseNumberInput(el.value, minVal, allowFloat));
+        commit();
+      });
+      el.addEventListener('blur', () => {
+        el.value = allowFloat ? String(state[stateKey]) : formatInt(state[stateKey]);
+      });
+    }
+
+    function bindEvents() {
+      bindNumericInput('input-emails-used', 'emailsUsed', { minVal: 0 });
+      bindNumericInput('input-mtu-pool', 'mtuStartingPool', { minVal: 1 });
+      bindNumericInput('input-email-cap', 'emailTotalCap', { minVal: 1 });
+      bindNumericInput('input-mtu-goal', 'mtuMonthlyGoal', { minVal: 0 });
+      bindNumericInput('input-mtu-rate', 'mtuOverageRateUSD', { allowFloat: true, minVal: 0 });
+      bindNumericInput('input-email-rate', 'emailOverageRateUSD', { allowFloat: true, minVal: 0 });
+      bindNumericInput('input-fx-rate', 'usdToAudRate', { allowFloat: true, minVal: 0.01 });
+
+      document.getElementById('input-reset-date').addEventListener('change', (e) => {
+        if (!e.target.value || !parseISODate(e.target.value)) return;
+        state.contractResetDate = e.target.value;
+        seedEmailWeeks(state); // new weeks start at 0; existing weeks stay put until Balance
+        commit();
+      });
+
+      document.getElementById('btn-toggle-settings').addEventListener('click', () => {
+        const isOpen = document.getElementById('settings-body').classList.toggle('open');
+        document.getElementById('settings-chevron').classList.toggle('open', isOpen);
+        document.getElementById('btn-toggle-settings').setAttribute('aria-expanded', String(isOpen));
+      });
+
+      // Tabs
+      document.getElementById('tab-mtu').addEventListener('click', () => { state.activeTab = 'mtu'; commit(); });
+      document.getElementById('tab-email').addEventListener('click', () => { state.activeTab = 'email'; commit(); });
+
+      // MTU plan mode
+      document.getElementById('btn-mtu-goal').addEventListener('click', () => { state.mtuPlanMode = 'goal'; commit(); });
+      document.getElementById('btn-mtu-fit').addEventListener('click', () => { state.mtuPlanMode = 'fit'; commit(); });
+
+      // Display currency
+      document.getElementById('btn-cur-aud').addEventListener('click', () => { state.currency = 'AUD'; commit(); });
+      document.getElementById('btn-cur-usd').addEventListener('click', () => { state.currency = 'USD'; commit(); });
+
+      // MTU table inputs (plan overrides & actuals)
+      const mtuTbody = document.getElementById('mtu-tbody');
+      mtuTbody.addEventListener('input', (e) => {
+        const input = e.target.closest('.override-input');
+        if (!input) return;
+        const monthId = input.getAttribute('data-month');
+        const raw = input.value.replace(/,/g, '').trim();
+        if (input.getAttribute('data-field') === 'actual') {
+          state.mtuActuals[monthId] = raw === '' ? 0 : parseNumberInput(raw, 0, false);
+        } else if (raw === '') {
+          delete state.mtuOverrides[monthId];
+        } else {
+          state.mtuOverrides[monthId] = parseNumberInput(raw, 0, false);
+        }
+        commit();
+      });
+      mtuTbody.addEventListener('focusout', (e) => {
+        if (e.target.closest('.override-input')) renderAll();
+      });
+      mtuTbody.addEventListener('click', (e) => {
+        const btn = e.target.closest('.unlock-btn');
+        if (!btn) return;
+        delete state.mtuOverrides[btn.getAttribute('data-unlock-month')];
+        commit();
+      });
+      document.getElementById('btn-clear-mtu-overrides').addEventListener('click', () => {
+        state.mtuOverrides = {};
+        commit();
+        showToast('MTU overrides cleared');
+      });
+
+      // Weekly email inputs: editing a week sets & locks it; nothing else moves
+      const emailTbody = document.getElementById('email-tbody');
+      emailTbody.addEventListener('input', (e) => {
+        const input = e.target.closest('.override-input');
+        if (!input) return;
+        const key = input.getAttribute('data-week');
+        state.emailWeeks[key] = { value: parseNumberInput(input.value, 0, false), locked: true };
+        commit();
+      });
+      emailTbody.addEventListener('focusout', (e) => {
+        if (e.target.closest('.override-input')) renderAll();
+      });
+      emailTbody.addEventListener('click', (e) => {
+        const btn = e.target.closest('.unlock-btn');
+        if (!btn) return;
+        const key = btn.getAttribute('data-unlock-week');
+        const cur = readEmailWeek(state, key);
+        state.emailWeeks[key] = { value: cur.value === null ? 0 : cur.value, locked: false };
+        commit();
+      });
+
+      document.getElementById('btn-balance').addEventListener('click', () => {
+        balanceEmailWeeks(state);
+        commit();
+        showToast('Unlocked weeks re-balanced to the cap');
+      });
+      document.getElementById('btn-clear-email-overrides').addEventListener('click', () => {
+        Object.values(state.emailWeeks).forEach((e) => { if (e) e.locked = false; });
+        balanceEmailWeeks(state);
+        commit();
+        showToast('Week overrides cleared & re-balanced');
+      });
+
+      document.getElementById('btn-reset-defaults').addEventListener('click', () => {
+        const tab = state.activeTab;
+        state = createDefaultState();
+        state.activeTab = tab;
+        balanceEmailWeeks(state);
+        saveState();
+        syncControlInputs();
+        renderAll();
+        showToast('Restored default values');
+      });
+    }
+
+    /**
+     * =========================================================================
+     * 9. BOOT
+     * =========================================================================
+     */
+    let state = loadState();
+    if (typeof document !== 'undefined') {
+      if (seedEmailWeeks(state)) saveState();
+      syncControlInputs();
+      bindEvents();
+      renderAll();
+    }
+  </script>
+</body>
+</html>
