@@ -4,7 +4,7 @@
   "state": {
     "mtuStartingPool": 104509528,
     "emailTotalCap": 840000000,
-    "emailsUsed": 582563087,
+    "emailRemainingStart": 250804715,
     "contractResetDate": "2027-03-15",
     "mtuMonthlyGoal": 40000000,
     "mtuOverageRateUSD": 0.0014,

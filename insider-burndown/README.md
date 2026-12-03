@@ -53,7 +53,7 @@ State is stored under `localStorage` key **`crm_quota_burndown_v5`**. On first l
   - Editing a week sets and locks it (amber). **No other week moves.**
   - × unlocks a week. Its value stays until the next Balance.
 - **Balance** re-splits `max(0, cap − emailsUsed − Σ locked)` evenly across unlocked **full** weeks. Unlocked stub weeks get 0.
-- Changing Emails Used, the cap or the reset date never auto-rebalances. A banner shows planned vs remaining and flags "Not balanced".
+- Changing the starting balance, the cap or the reset date never auto-rebalances. A banner shows planned vs remaining and flags "Not balanced".
 - On the very first load, the plan is seeded by one Balance. Weeks added later (if the reset date moves) start at 0.
 - Going over the cap is allowed. Email overage = `max(0, emailsUsed + Σ weeks − cap) × rate`.
 - **Projected Emails per Month:** each week counts toward the month its **Sunday** falls in. With defaults:
@@ -81,7 +81,7 @@ State is stored under `localStorage` key **`crm_quota_burndown_v5`**. On first l
   - Week values stay put; only the Balance button re-balances.
   - The as-of date and the "MTUs Used" summary field were removed.
   - The default reset date is 15/03/2027.
-- **Caveat:** because Week 1 is fixed, past weeks stay in the email plan. If "Emails Used to Date" includes sends from weeks that are still planned, those sends are counted twice. Roll `PLAN_START_DATE` forward when that matters.
+- **Caveat:** because Week 1 is fixed, past weeks stay in the email plan. If the "Email Remaining at Dec 1" starting balance already reflects sends from weeks that are still planned, those sends are counted twice. Roll `PLAN_START_DATE` forward when that matters.
 - Keep `MTU_MONTHLY_GOAL` on its own line in `DEFAULTS`. It was once merged into a comment, which made the goal 0.
 - Table rows are built once per row set and updated in place, so typing doesn't lose focus. They are rebuilt only when the reset date changes the set of months or weeks.
 - v2 also fixed a CSS token typo (`--Ovpage` → `--bg-page`) that had left the page background unset.

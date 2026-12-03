@@ -1,0 +1,5 @@
+# Ignore all Markdown files except the root README.md
+*.md
+*.MD
+!/README.md
+!/README.MD

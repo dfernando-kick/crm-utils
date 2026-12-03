@@ -1095,7 +1095,7 @@
       <button id="btn-toggle-settings" type="button" class="settings-toggle" aria-expanded="false">
         <span class="settings-toggle-left">
           <span class="settings-toggle-title">Contract, Goals &amp; Overage Rates</span>
-          <span class="settings-toggle-sub">Edit the MTU starting pool, annual email cap, monthly MTU goal, reset date, USD overage rates &amp; AUD FX rate</span>
+          <span class="settings-toggle-sub">Edit the MTU starting pool, annual email cap, emails remaining at Dec 1, monthly MTU goal, reset date, USD overage rates &amp; AUD FX rate</span>
         </span>
         <svg id="settings-chevron" class="chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="6 9 12 15 18 9"></polyline>
@@ -1110,6 +1110,10 @@
         <div class="field">
           <label for="input-email-cap">Annual Email Cap</label>
           <input id="input-email-cap" type="text" inputmode="numeric" class="input input-sm tabular" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="input-email-remaining-start">Email Remaining at Dec 1</label>
+          <input id="input-email-remaining-start" type="text" inputmode="numeric" class="input input-sm tabular" autocomplete="off" />
         </div>
         <div class="field">
           <label for="input-mtu-goal">Monthly MTU Goal</label>
@@ -1212,14 +1216,7 @@
       <section class="card table-card" aria-label="Weekly Email Forecast">
         <div class="toolbar">
           <div class="toolbar-row">
-            <div class="inline-field">
-              <label for="input-emails-used">Emails Used to Date</label>
-              <div class="input-wrap">
-                <input id="input-emails-used" type="text" inputmode="numeric" class="input input-sm has-suffix tabular" autocomplete="off" />
-                <span class="input-suffix">Emails</span>
-              </div>
-              <span class="field-hint tabular">of <span id="hint-email-cap">840,000,000</span> cap</span>
-            </div>
+            <span class="field-hint tabular">Starting balance (remaining at Dec 1) is set in Settings · cap <span id="hint-email-cap">840,000,000</span></span>
             <div class="mode-group">
               <button id="btn-clear-email-overrides" type="button" class="btn btn-amber hidden">Clear Overrides</button>
               <button id="btn-balance" type="button" class="btn btn-primary" title="Split what's left of the cap evenly across unlocked full weeks">Balance</button>
@@ -1236,7 +1233,10 @@
               <tr>
                 <th>Week &amp; Sun–Sat Range</th>
                 <th>Month</th>
-                <th>Weekly Emails</th>
+                <th>Emails Sent</th>
+                <th>Weekly Goal</th>
+                <th class="text-right">Quota Used</th>
+                <th class="text-right">Emails Remaining</th>
                 <th class="text-right">Cumul. Planned</th>
                 <th class="text-right">Remaining vs Cap (EoW)</th>
                 <th class="text-right">Cumul. Overage</th>
@@ -1246,7 +1246,10 @@
             <tfoot>
               <tr>
                 <td colspan="2">Total (<span id="foot-w-count">0</span> weeks)</td>
+                <td id="foot-w-sent" class="tabular">0</td>
                 <td id="foot-w-total" class="text-emerald tabular">0</td>
+                <td class="text-right text-muted">—</td>
+                <td id="foot-w-rem" class="text-right tabular">0</td>
                 <td class="text-right text-muted">—</td>
                 <td id="foot-w-eow" class="text-right tabular">0</td>
                 <td id="foot-w-ov" class="text-right tabular">A$0.00</td>
@@ -1313,7 +1316,7 @@
     const DEFAULTS = {
       MTU_STARTING_POOL: 104509528,    // Remaining annual MTUs at the start of MTU_POOL_START_MONTH
       EMAIL_TOTAL_CAP: 840000000,      // Annual email quota cap (840M)
-      EMAILS_USED: 0,                  // Emails used to date (deducted from the cap)
+      EMAIL_REMAINING_START: 250804715, // Emails remaining as of Dec 1 (used to date = cap − this)
       CONTRACT_RESET_DATE: '2027-03-15', // Last day of the contract period (inclusive, YYYY-MM-DD)
       MTU_MONTHLY_GOAL: 40000000,      // Monthly MTU guideline (40M) — overage is driven by the annual pool
       MTU_OVERAGE_RATE_USD: 0.0014,    // USD cost per overage MTU
@@ -1444,7 +1447,7 @@
       return {
         mtuStartingPool: DEFAULTS.MTU_STARTING_POOL,
         emailTotalCap: DEFAULTS.EMAIL_TOTAL_CAP,
-        emailsUsed: DEFAULTS.EMAILS_USED,
+        emailRemainingStart: DEFAULTS.EMAIL_REMAINING_START,
         contractResetDate: DEFAULTS.CONTRACT_RESET_DATE,
         mtuMonthlyGoal: DEFAULTS.MTU_MONTHLY_GOAL,
         mtuOverageRateUSD: DEFAULTS.MTU_OVERAGE_RATE_USD,
@@ -1454,7 +1457,7 @@
         currency: DEFAULTS.CURRENCY,
         mtuActuals: {},   // { 'YYYY-MM': distinct MTUs counted that month (final, or month-to-date) }
         mtuOverrides: {}, // { 'YYYY-MM': planned month-end MTUs (locks that month) }
-        emailWeeks: {},   // { 'YYYY-MM-DD' (week Sunday): { value, locked } }
+        emailWeeks: {},   // { 'YYYY-MM-DD' (week Sunday): { value, locked, sent } }  (sent: actual emails sent that week, optional)
         activeTab: 'mtu'  // 'mtu' | 'email'
       };
     }
@@ -1464,7 +1467,7 @@
       return {
         mtuStartingPool: asNumber(p.mtuStartingPool, base.mtuStartingPool),
         emailTotalCap: asNumber(p.emailTotalCap, base.emailTotalCap),
-        emailsUsed: asNumber(p.emailsUsed, base.emailsUsed),
+        emailRemainingStart: asNumber(p.emailRemainingStart, base.emailRemainingStart),
         contractResetDate: parseISODate(p.contractResetDate) ? p.contractResetDate : base.contractResetDate,
         mtuMonthlyGoal: asNumber(p.mtuMonthlyGoal, base.mtuMonthlyGoal),
         mtuOverageRateUSD: asNumber(p.mtuOverageRateUSD, base.mtuOverageRateUSD),
@@ -1480,7 +1483,7 @@
     }
 
     /**
-     * v4 → v5: keep MTU actuals, MTU plan overrides, emails used, pool/cap/goal/rates/FX and MTU mode.
+     * v4 → v5: keep MTU actuals, MTU plan overrides, pool/cap/goal/rates/FX and MTU mode.
      * Monthly email overrides, the email split mode and the as-of date no longer exist. The old reset date is
      * dropped on purpose so the new default (15 Mar 2027) applies.
      */
@@ -1492,7 +1495,6 @@
       return sanitizeState({
         mtuStartingPool: old.mtuStartingPool,
         emailTotalCap: old.emailTotalCap,
-        emailsUsed: old.emailsUsed,
         mtuMonthlyGoal: old.mtuMonthlyGoal,
         mtuOverageRateUSD: old.mtuOverageRateUSD,
         emailOverageRateUSD: old.emailOverageRateUSD,
@@ -1867,7 +1869,8 @@
     function emailBasics(s) {
       return {
         cap: Math.max(1, Number(s.emailTotalCap) || DEFAULTS.EMAIL_TOTAL_CAP),
-        used: Math.max(0, Number(s.emailsUsed) || 0),
+        startRemaining: Math.max(0, Number(s.emailRemainingStart) || 0),
+        used: Math.max(0, (Math.max(1, Number(s.emailTotalCap) || DEFAULTS.EMAIL_TOTAL_CAP)) - Math.max(0, Number(s.emailRemainingStart) || 0)),
         rateUSD: Math.max(0, Number(s.emailOverageRateUSD) || 0)
       };
     }
@@ -1875,7 +1878,12 @@
     function readEmailWeek(s, key) {
       const e = asObject(s.emailWeeks)[key];
       const hasValue = e && typeof e.value === 'number' && isFinite(e.value);
-      return { value: hasValue ? Math.max(0, Math.round(e.value)) : null, locked: !!(e && e.locked && hasValue) };
+      const hasSent = e && typeof e.sent === 'number' && isFinite(e.sent);
+      return {
+        value: hasValue ? Math.max(0, Math.round(e.value)) : null,
+        locked: !!(e && e.locked && hasValue),
+        sent: hasSent ? Math.max(0, Math.round(e.sent)) : null
+      };
     }
 
     /** Returns { weekKey: value } for what Balance would produce (pure; does not touch state). */
@@ -1912,7 +1920,8 @@
       const vals = computeBalancedValues(s, weeks);
       if (!s.emailWeeks || typeof s.emailWeeks !== 'object') s.emailWeeks = {};
       weeks.forEach((w) => {
-        s.emailWeeks[w.key] = { value: vals[w.key], locked: readEmailWeek(s, w.key).locked };
+        const cur = readEmailWeek(s, w.key);
+        s.emailWeeks[w.key] = { value: vals[w.key], locked: cur.locked, sent: cur.sent };
       });
     }
 
@@ -1929,7 +1938,7 @@
       let changed = false;
       weeks.forEach((w) => {
         if (readEmailWeek(s, w.key).value === null) {
-          s.emailWeeks[w.key] = { value: 0, locked: false };
+          s.emailWeeks[w.key] = { value: 0, locked: false, sent: readEmailWeek(s, w.key).sent };
           changed = true;
         }
       });
@@ -1944,7 +1953,7 @@
 
       const weeks = generateEmailWeeks(reset).map((w) => {
         const e = readEmailWeek(s, w.key);
-        return { ...w, value: e.value === null ? 0 : e.value, locked: e.locked };
+        return { ...w, value: e.value === null ? 0 : e.value, locked: e.locked, sent: e.sent };
       });
       const balanced = computeBalancedValues(s, weeks);
       const isBalanced = weeks.every((w) => balanced[w.key] === w.value);
@@ -1953,6 +1962,8 @@
       weeks.forEach((w) => {
         cumul += w.value;
         w.cumulPlanned = cumul;
+        w.weekRemaining = w.value - (w.sent === null ? 0 : w.sent);
+        w.quotaUsedPct = w.sent !== null && w.value > 0 ? (w.sent / w.value) * 100 : null;
         w.eowRemaining = rawRemaining - cumul;
         w.cumulOverageUSD = Math.max(0, -w.eowRemaining) * rateUSD;
         w.isCurrentWeek = w.key <= todayISO && todayISO <= toISO(w.endDate);
@@ -1993,6 +2004,8 @@
         isBalanced,
         lockedCount: weeks.filter((w) => w.locked).length,
         totalPlanned,
+        totalSent: weeks.reduce((a, w) => a + (w.sent || 0), 0),
+        totalWeekRemaining: weeks.reduce((a, w) => a + w.weekRemaining, 0),
         finalRemaining,
         projOverage,
         overageUSD: projOverage * rateUSD,
@@ -2060,7 +2073,7 @@
       emailRowSig = sig;
       const tbody = document.getElementById('email-tbody');
       if (weeks.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 28px; color: var(--text-muted);">No Sun–Sat weeks between the plan start and the contract reset date.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding: 28px; color: var(--text-muted);">No Sun–Sat weeks between the plan start and the contract reset date.</td></tr>';
         return;
       }
       tbody.innerHTML = weeks.map((w) => `
@@ -2075,6 +2088,14 @@
           <td>
             <div class="override-cell">
               <div class="override-input-row">
+                <input id="w-sent-${w.key}" type="text" inputmode="numeric" class="override-input sent-input tabular"
+                  data-week="${w.key}" aria-label="W${w.weekNum} emails sent" placeholder="—" autocomplete="off" />
+              </div>
+            </div>
+          </td>
+          <td>
+            <div class="override-cell">
+              <div class="override-input-row">
                 <input id="w-in-${w.key}" type="text" inputmode="numeric" class="override-input tabular"
                   data-week="${w.key}" aria-label="W${w.weekNum} planned emails" autocomplete="off" />
                 <button id="w-unlock-${w.key}" type="button" class="unlock-btn hidden"
@@ -2082,6 +2103,8 @@
               </div>
             </div>
           </td>
+          <td id="w-quota-${w.key}" class="text-right tabular">—</td>
+          <td id="w-rem-${w.key}" class="text-right tabular">0</td>
           <td id="w-cumul-${w.key}" class="text-right tabular">0</td>
           <td class="text-right tabular">
             <div id="w-eow-${w.key}" class="font-semibold">0</div>
@@ -2113,7 +2136,7 @@
     }
 
     function syncControlInputs() {
-      setInputValueIfNotFocused('input-emails-used', formatInt(state.emailsUsed));
+      setInputValueIfNotFocused('input-email-remaining-start', formatInt(state.emailRemainingStart));
       setInputValueIfNotFocused('input-mtu-pool', formatInt(state.mtuStartingPool));
       setInputValueIfNotFocused('input-email-cap', formatInt(state.emailTotalCap));
       setInputValueIfNotFocused('input-mtu-goal', formatInt(state.mtuMonthlyGoal));
@@ -2302,6 +2325,13 @@
         document.getElementById(`row-w-${w.key}`).className =
           over ? 'row-overage' : (w.isCurrentWeek ? 'row-current-week' : (w.isPast ? 'row-completed' : ''));
         document.getElementById(`w-cur-${w.key}`).classList.toggle('hidden', !w.isCurrentWeek);
+        setInputValueIfNotFocused(`w-sent-${w.key}`, w.sent === null ? '' : formatInt(w.sent));
+        const quotaEl = document.getElementById(`w-quota-${w.key}`);
+        quotaEl.textContent = w.quotaUsedPct === null ? '—' : `${w.quotaUsedPct.toFixed(1)}%`;
+        quotaEl.className = `text-right tabular ${w.quotaUsedPct !== null && w.quotaUsedPct > 100 ? 'font-semibold text-rose' : ''}`;
+        const remEl = document.getElementById(`w-rem-${w.key}`);
+        remEl.textContent = formatSignedInt(w.weekRemaining);
+        remEl.className = `text-right tabular ${w.weekRemaining < 0 ? 'font-semibold text-rose' : ''}`;
         setInputValueIfNotFocused(`w-in-${w.key}`, formatInt(w.value));
         document.getElementById(`w-in-${w.key}`).classList.toggle('locked', w.locked);
         document.getElementById(`w-unlock-${w.key}`).classList.toggle('hidden', !w.locked);
@@ -2315,6 +2345,8 @@
 
       document.getElementById('foot-w-count').textContent = String(c.weeks.length);
       document.getElementById('foot-w-total').textContent = formatInt(c.totalPlanned);
+      document.getElementById('foot-w-sent').textContent = formatInt(c.totalSent);
+      setSignedCell(document.getElementById('foot-w-rem'), c.totalWeekRemaining, 'text-right tabular');
       setSignedCell(document.getElementById('foot-w-eow'), c.finalRemaining, 'text-right tabular');
       setMoneyCell(document.getElementById('foot-w-ov'), c.overageUSD, fx, cur, 'text-right tabular');
 
@@ -2336,7 +2368,7 @@
       // Weekly chart
       const points = [{
         label: 'Now',
-        title: `Before W1 · ${formatInt(c.used)} used to date`,
+        title: `Before W1 · ${formatInt(c.rawRemaining)} remaining`,
         values: { email: c.rawRemaining },
         rows: [{ label: 'Remaining under cap:', value: formatSignedInt(c.rawRemaining), color: c.rawRemaining < 0 ? '#fda4af' : '#a7f3d0' }]
       }];
@@ -2346,7 +2378,8 @@
           title: `W${w.weekNum} — ${w.fullRangeLabel}`,
           values: { email: w.eowRemaining },
           rows: [
-            { label: 'Weekly emails:', value: formatInt(w.value) + (w.locked ? ' (set)' : ''), color: '#6ee7b7' },
+            { label: 'Weekly goal:', value: formatInt(w.value) + (w.locked ? ' (set)' : ''), color: '#6ee7b7' },
+            ...(w.sent !== null ? [{ label: 'Sent:', value: formatInt(w.sent), color: '#a7f3d0' }] : []),
             { divider: true },
             { label: 'Remaining EoW:', value: formatSignedInt(w.eowRemaining), color: w.eowRemaining < 0 ? '#fda4af' : '#a7f3d0' },
             { label: 'Cumul. overage:', value: formatMoney(w.cumulOverageUSD, fx, cur), color: w.cumulOverageUSD > 0 ? '#fda4af' : '#6ee7b7' }
@@ -2495,7 +2528,7 @@
     }
 
     function bindEvents() {
-      bindNumericInput('input-emails-used', 'emailsUsed', { minVal: 0 });
+      bindNumericInput('input-email-remaining-start', 'emailRemainingStart', { minVal: 0 });
       bindNumericInput('input-mtu-pool', 'mtuStartingPool', { minVal: 1 });
       bindNumericInput('input-email-cap', 'emailTotalCap', { minVal: 1 });
       bindNumericInput('input-mtu-goal', 'mtuMonthlyGoal', { minVal: 0 });
@@ -2565,7 +2598,18 @@
         const input = e.target.closest('.override-input');
         if (!input) return;
         const key = input.getAttribute('data-week');
-        state.emailWeeks[key] = { value: parseNumberInput(input.value, 0, false), locked: true };
+        const cur = readEmailWeek(state, key);
+        if (input.classList.contains('sent-input')) {
+          // Actual emails sent: tracking only, never locks the goal or moves other weeks
+          const raw = input.value.replace(/,/g, '').trim();
+          state.emailWeeks[key] = {
+            value: cur.value === null ? 0 : cur.value,
+            locked: cur.locked,
+            sent: raw === '' ? null : parseNumberInput(raw, 0, false)
+          };
+        } else {
+          state.emailWeeks[key] = { value: parseNumberInput(input.value, 0, false), locked: true, sent: cur.sent };
+        }
         commit();
       });
       emailTbody.addEventListener('focusout', (e) => {
@@ -2576,7 +2620,7 @@
         if (!btn) return;
         const key = btn.getAttribute('data-unlock-week');
         const cur = readEmailWeek(state, key);
-        state.emailWeeks[key] = { value: cur.value === null ? 0 : cur.value, locked: false };
+        state.emailWeeks[key] = { value: cur.value === null ? 0 : cur.value, locked: false, sent: cur.sent };
         commit();
       });
 
