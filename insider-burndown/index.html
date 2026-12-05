@@ -1840,6 +1840,8 @@
      * 4b. EMAIL MODEL (weekly grain, spreadsheet-like)
      *     Week values are stored in state and stay put when another week is edited.
      *     "Balance" re-splits (cap − used − locked weeks) evenly across unlocked full weeks.
+     *     A week consumes max(goal, sent): sends beyond a week's goal eat into the cap
+     *     downstream, so the remaining weeks need a rebalance to absorb the overspend.
      * =========================================================================
      */
     function generateEmailWeeks(reset) {
@@ -1893,32 +1895,56 @@
       };
     }
 
+    /** What a week actually takes out of the cap: its goal, or its actual sends if those ran over. */
+    function emailWeekConsumption(value, sent) {
+      return Math.max(value || 0, sent || 0);
+    }
+
     /** Returns { weekKey: value } for what Balance would produce (pure; does not touch state). */
     function computeBalancedValues(s, weeks) {
       const { cap, used } = emailBasics(s);
       const out = {};
-      let lockedSum = 0;
-      const eligible = [];
+      let fixedSum = 0;
+      let eligible = [];
       weeks.forEach((w) => {
         const e = readEmailWeek(s, w.key);
         if (e.locked) {
           out[w.key] = e.value;
-          lockedSum += e.value;
+          fixedSum += emailWeekConsumption(e.value, e.sent);
         } else if (w.isStub) {
           out[w.key] = 0; // short final week is excluded from the auto split
+          fixedSum += emailWeekConsumption(0, e.sent);
         } else {
-          eligible.push(w.key);
+          eligible.push({ key: w.key, sent: e.sent || 0 });
         }
       });
-      const target = Math.max(0, cap - used - lockedSum);
-      if (eligible.length > 0) {
-        const base = Math.floor(target / eligible.length);
-        let rem = target - base * eligible.length;
-        eligible.forEach((k) => {
-          out[k] = base + (rem > 0 ? 1 : 0);
-          if (rem > 0) rem -= 1;
+      let target = Math.max(0, cap - used - fixedSum);
+      // Weeks whose sends already exceed the even share consume their actual sends;
+      // peel them off and re-split what's left across the rest (repeat until stable).
+      const overspent = [];
+      let changed = true;
+      while (changed && eligible.length > 0) {
+        changed = false;
+        const share = target / eligible.length;
+        const keep = [];
+        eligible.forEach((w) => {
+          if (w.sent > share) {
+            overspent.push(w);
+            target = Math.max(0, target - w.sent);
+            changed = true;
+          } else {
+            keep.push(w);
+          }
         });
+        eligible = keep;
       }
+      const base = eligible.length > 0 ? Math.floor(target / eligible.length) : 0;
+      let rem = target - base * eligible.length;
+      eligible.forEach((w) => {
+        out[w.key] = base + (rem > 0 ? 1 : 0);
+        if (rem > 0) rem -= 1;
+      });
+      overspent.forEach((w) => { out[w.key] = base; }); // same goal as peers; the overspend shows as negative
       return out;
     }
 
@@ -1966,8 +1992,12 @@
       const isBalanced = weeks.every((w) => balanced[w.key] === w.value);
 
       let cumul = 0;
+      let totalPlanned = 0;
       weeks.forEach((w) => {
-        cumul += w.value;
+        totalPlanned += w.value;
+        w.consumed = emailWeekConsumption(w.value, w.sent);
+        w.overspend = w.consumed - w.value;
+        cumul += w.consumed;
         w.cumulPlanned = cumul;
         w.weekRemaining = w.value - (w.sent === null ? 0 : w.sent);
         w.eowRemaining = rawRemaining - cumul;
@@ -1990,13 +2020,13 @@
           months.push(m);
         }
         m.weekCount += 1;
-        m.projected += w.value;
+        m.projected += w.consumed;
         m.eomRemaining = w.eowRemaining;
         m.cumulOverageUSD = w.cumulOverageUSD;
       });
 
-      const totalPlanned = cumul;
-      const finalRemaining = rawRemaining - totalPlanned;
+      const totalProjected = cumul;
+      const finalRemaining = rawRemaining - totalProjected;
       const projOverage = Math.max(0, -finalRemaining);
 
       return {
@@ -2010,6 +2040,8 @@
         isBalanced,
         lockedCount: weeks.filter((w) => w.locked).length,
         totalPlanned,
+        totalProjected,
+        totalOverspend: totalProjected - totalPlanned,
         totalSent: weeks.reduce((a, w) => a + (w.sent || 0), 0),
         totalJourney: weeks.reduce((a, w) => a + (w.journey || 0), 0),
         totalMass: weeks.reduce((a, w) => a + (w.mass || 0), 0),
@@ -2318,13 +2350,15 @@
 
       // Balance banner: planned vs what's left under the cap
       const target = Math.max(0, c.rawRemaining);
-      const diff = c.totalPlanned - target;
+      const diff = c.totalProjected - target;
       let diffText;
       if (diff > 0) diffText = `<strong class="text-rose">${formatInt(diff)} over cap</strong>`;
       else if (diff < 0) diffText = `<strong>${formatInt(-diff)} unallocated</strong>`;
       else diffText = '<strong>exactly on cap</strong>';
       document.getElementById('email-banner-text').innerHTML =
-        `Planned <strong class="tabular">${formatInt(c.totalPlanned)}</strong> vs remaining under cap <strong class="tabular">${formatInt(target)}</strong> — ${diffText}. ` +
+        `Planned <strong class="tabular">${formatInt(c.totalPlanned)}</strong>` +
+        (c.totalOverspend > 0 ? ` + <strong class="tabular text-rose">${formatInt(c.totalOverspend)}</strong> sent over weekly goals` : '') +
+        ` vs remaining under cap <strong class="tabular">${formatInt(target)}</strong> — ${diffText}. ` +
         `Amber weeks were set manually and are kept when you click Balance.`;
       const banner = document.getElementById('email-banner');
       banner.className = `info-banner ${diff > 0 ? 'alert' : (c.isBalanced ? '' : 'warn')}`;
@@ -2376,7 +2410,7 @@
         </tr>
       `).join('');
       document.getElementById('foot-em-weeks').textContent = String(c.weeks.length);
-      document.getElementById('foot-em-total').textContent = formatInt(c.totalPlanned);
+      document.getElementById('foot-em-total').textContent = formatInt(c.totalProjected);
       setSignedCell(document.getElementById('foot-em-eom'), c.finalRemaining, 'text-right tabular');
       setMoneyCell(document.getElementById('foot-em-ov'), c.overageUSD, fx, cur, 'text-right tabular');
 
@@ -2395,6 +2429,7 @@
           rows: [
             { label: 'Weekly goal:', value: formatInt(w.value) + (w.locked ? ' (set)' : ''), color: '#6ee7b7' },
             ...(w.sent !== null ? [{ label: 'Sent:', value: `${formatInt(w.sent)} (${formatInt(w.journey || 0)} journey + ${formatInt(w.mass || 0)} mass)`, color: '#a7f3d0' }] : []),
+            ...(w.overspend > 0 ? [{ label: 'Over goal:', value: formatInt(w.overspend), color: '#fda4af' }] : []),
             { divider: true },
             { label: 'Remaining EoW:', value: formatSignedInt(w.eowRemaining), color: w.eowRemaining < 0 ? '#fda4af' : '#a7f3d0' },
             { label: 'Cumul. overage:', value: formatMoney(w.cumulOverageUSD, fx, cur), color: w.cumulOverageUSD > 0 ? '#fda4af' : '#6ee7b7' }
