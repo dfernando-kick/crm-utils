@@ -152,6 +152,34 @@
 
     .status-dot.amber { background: var(--amber-700); }
     .status-dot.muted { background: var(--border-strong); }
+    .status-dot.rose { background: var(--rose-600); }
+
+    /* In-page confirm dialog (the Claude artifact frame blocks window.confirm) */
+    .confirm-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(15, 23, 42, 0.45);
+    }
+    .confirm-overlay.hidden { display: none; }
+    .confirm-box {
+      width: 100%;
+      max-width: 420px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-md);
+      padding: 20px;
+    }
+    .confirm-box h3 { margin: 0 0 8px; font-size: 16px; }
+    .confirm-box p { margin: 0 0 18px; font-size: 14px; color: var(--text-muted); line-height: 1.5; }
+    .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
+    .btn-danger { background: var(--rose-600); color: #ffffff; border-color: var(--rose-600); }
+    .btn-danger:hover { background: var(--rose-700); border-color: var(--rose-700); }
 
     .btn {
       display: inline-flex;
@@ -958,24 +986,16 @@
       </div>
 
       <div class="header-actions">
-        <span id="sync-status" class="status-pill" title=""><span id="sync-dot" class="status-dot muted"></span><span id="sync-text">Checking published state…</span></span>
-        <button id="btn-load-published" type="button" class="btn hidden" title="Replace your local data with the published state.json">
+        <span id="sync-status" class="status-pill" title=""><span id="sync-dot" class="status-dot muted"></span><span id="sync-text">Connecting…</span></span>
+        <button id="btn-export-state" type="button" class="btn" title="Download a backup of the current data as state.json">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
             <path d="M7 10l5 5 5-5"></path>
             <path d="M12 15V3"></path>
           </svg>
-          Load Published
+          Export backup
         </button>
-        <button id="btn-export-state" type="button" class="btn" title="Download state.json: commit it next to index.html to publish it to everyone">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-            <path d="M17 8l-5-5-5 5"></path>
-            <path d="M12 3v12"></path>
-          </svg>
-          Export state.json
-        </button>
-        <button id="btn-import-state" type="button" class="btn" title="Load a state.json file into this browser">Import</button>
+        <button id="btn-import-state" type="button" class="btn" title="Replace the data with a state.json backup">Import</button>
         <input id="input-import-state" type="file" accept="application/json,.json" class="hidden">
         <button id="btn-reset-defaults" type="button" class="btn">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1308,6 +1328,17 @@
     </div>
   </div>
 
+  <div id="confirm-overlay" class="confirm-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="confirm-box">
+      <h3 id="confirm-title"></h3>
+      <p id="confirm-message"></p>
+      <div class="confirm-actions">
+        <button id="confirm-cancel" type="button" class="btn">Cancel</button>
+        <button id="confirm-ok" type="button" class="btn btn-danger">OK</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     /**
      * =========================================================================
@@ -1464,6 +1495,27 @@
       };
     }
 
+    // Shared data comes from other viewers: keep only date-keyed entries with plain numeric values.
+    const MAP_KEY_RE = /^\d{4}-\d{2}(-\d{2})?$/;
+    function finiteOrNull(v) {
+      return typeof v === 'number' && isFinite(v) ? v : null;
+    }
+    function numberMap(v) {
+      const out = {};
+      Object.entries(asObject(v)).forEach(([k, n]) => {
+        if (MAP_KEY_RE.test(k) && finiteOrNull(n) !== null) out[k] = n;
+      });
+      return out;
+    }
+    function emailWeekMap(v) {
+      const out = {};
+      Object.entries(asObject(v)).forEach(([k, e]) => {
+        if (!MAP_KEY_RE.test(k) || !e || typeof e !== 'object') return;
+        out[k] = { value: finiteOrNull(e.value), locked: e.locked === true, journey: finiteOrNull(e.journey), mass: finiteOrNull(e.mass) };
+      });
+      return out;
+    }
+
     function sanitizeState(p) {
       const base = createDefaultState();
       return {
@@ -1477,9 +1529,9 @@
         usdToAudRate: asNumber(p.usdToAudRate, base.usdToAudRate),
         mtuPlanMode: p.mtuPlanMode === 'fit' ? 'fit' : 'goal',
         currency: p.currency === 'USD' ? 'USD' : 'AUD',
-        mtuActuals: { ...asObject(p.mtuActuals) },
-        mtuOverrides: { ...asObject(p.mtuOverrides) },
-        emailWeeks: { ...asObject(p.emailWeeks) },
+        mtuActuals: numberMap(p.mtuActuals),
+        mtuOverrides: numberMap(p.mtuOverrides),
+        emailWeeks: emailWeekMap(p.emailWeeks),
         activeTab: p.activeTab === 'email' ? 'email' : 'mtu'
       };
     }
@@ -1534,19 +1586,28 @@
     }
 
     /**
-     * Published state (state.json, committed next to index.html).
-     * File shape: { "version": 5, "publishedAt": ISO string, "state": { ...shared data } }.
-     * Display preferences (active tab, currency) are per-browser and never published or overwritten.
-     *
-     * SYNC_META_KEY records which published version this browser last synced with and a snapshot of
-     * its data. Local data that differs from that snapshot counts as "local edits": a newer published
-     * version is then offered (Load Published) instead of silently overwriting the edits.
+     * Shared state (Claude artifact database).
+     * Run as a Claude artifact, the page keeps its shared data in one db document, SHARED_DOC_PATH:
+     *   { version: 5, state: { ...shared data }, updatedAt: ISO string, updatedBy: viewer id | null }
+     * Every edit is written there after a short pause, and other viewers' edits arrive live.
+     * localStorage keeps a copy for a fast first paint, plus the per-browser view preferences
+     * (active tab, currency), which are never shared. Opened anywhere else, the page uses localStorage only.
+     * Writes are last-writer-wins: two people editing at the same moment can overwrite each other.
      */
-    const PUBLISHED_STATE_URL = 'state.json';
-    const SYNC_META_KEY = STORAGE_KEY + '_sync';
+    const SHARED_DOC_PATH = 'shared/state';
+    const SAVE_DEBOUNCE_MS = 700;
+    const LOAD_TIMEOUT_MS = 10000;
     const VIEW_PREF_KEYS = ['activeTab', 'currency'];
-    let publishedState = null; // { publishedAt, data } once fetched
-    let publishStatus = 'checking'; // 'checking' | 'unavailable' | 'none' | 'ok'
+
+    // mode: 'connecting' | 'local' (not in Claude) | 'live' | 'empty' (no shared doc yet) | 'offline'
+    const cloud = {
+      mode: 'connecting', ref: null, user: null, userId: null, canWrite: true,
+      updatedAt: null, updatedBy: null, updatedByName: '', error: '', gotFirst: false, resubscribed: false
+    };
+    let lastSyncedJson = null; // stable JSON of the shared data last confirmed in (or read from) the db
+    let saveTimer = null;
+    let saving = false;
+    let loadTimer = null;
 
     function sharedData(s) {
       const clean = sanitizeState(asObject(s));
@@ -1562,36 +1623,14 @@
       return JSON.stringify(v);
     }
 
-    function loadSyncMeta() {
-      try {
-        const m = JSON.parse(localStorage.getItem(SYNC_META_KEY) || 'null');
-        return m && typeof m === 'object' ? m : null;
-      } catch (err) {
-        return null;
-      }
-    }
-
-    function saveSyncMeta(publishedAt, s) {
-      try {
-        localStorage.setItem(SYNC_META_KEY, JSON.stringify({ publishedAt, snapshot: stableStringify(sharedData(s)) }));
-      } catch (err) {
-        // Ignore storage errors
-      }
-    }
-
-    function hasLocalEdits() {
-      const meta = loadSyncMeta();
-      if (!meta) return hadSavedStateAtBoot; // pre-existing data from before publishing existed: keep it
-      return stableStringify(sharedData(state)) !== meta.snapshot;
-    }
-
-    /** Accepts the published wrapper or a bare state object. */
+    /** Accepts the backup wrapper ({ version, state }) or a bare state object. */
     function parseStateFile(json) {
       const obj = asObject(json);
       const inner = obj.state && typeof obj.state === 'object' ? obj.state : obj;
-      return { publishedAt: typeof obj.publishedAt === 'string' ? obj.publishedAt : null, data: sharedData(inner) };
+      return { data: sharedData(inner) };
     }
 
+    /** Replace the shared data in the page (keeping this browser's view preferences). Does not write to the db. */
     function applySharedData(data) {
       const prefs = {};
       VIEW_PREF_KEYS.forEach((k) => { prefs[k] = state[k]; });
@@ -1602,104 +1641,261 @@
       renderAll();
     }
 
-    async function fetchPublishedState() {
+    function hasUnsavedChanges() {
+      return !!cloud.ref && cloud.canWrite && stableStringify(sharedData(state)) !== lastSyncedJson;
+    }
+
+    /** Called after every viewer edit: saves to the shared doc after a short pause. */
+    function queueCloudSave() {
+      // Never write before the shared doc has been read once: a stale local copy must not overwrite it.
+      if (!cloud.ref || !cloud.canWrite || !cloud.gotFirst) {
+        renderSyncStatus();
+        return;
+      }
+      clearTimeout(saveTimer);
+      saveTimer = hasUnsavedChanges() ? setTimeout(flushCloudSave, SAVE_DEBOUNCE_MS) : null;
+      renderSyncStatus();
+    }
+
+    function wait(ms) {
+      return new Promise((r) => setTimeout(r, ms));
+    }
+
+    async function flushCloudSave() {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      if (saving) { saveTimer = setTimeout(flushCloudSave, SAVE_DEBOUNCE_MS); return; }
+      if (!hasUnsavedChanges()) { renderSyncStatus(); return; }
+      const data = sharedData(state);
+      const json = stableStringify(data);
+      const body = { version: 5, state: data, updatedAt: new Date().toISOString(), updatedBy: cloud.userId };
+      saving = true;
+      cloud.error = '';
+      renderSyncStatus();
       try {
-        const res = await fetch(PUBLISHED_STATE_URL + '?t=' + Date.now(), { cache: 'no-store' });
-        if (res.status === 404) { publishStatus = 'none'; return null; }
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const parsed = parseStateFile(await res.json());
-        publishStatus = 'ok';
-        return parsed;
+        try {
+          await cloud.ref.set(body);
+        } catch (err) {
+          if (!err || err.code !== 'unavailable') throw err;
+          await wait(800 + Math.random() * 1200);
+          await cloud.ref.set(body);
+        }
+        lastSyncedJson = json;
+        cloud.updatedAt = body.updatedAt;
+        cloud.updatedBy = body.updatedBy;
+        if (cloud.mode === 'empty' || cloud.mode === 'offline') cloud.mode = 'live';
       } catch (err) {
-        publishStatus = 'unavailable'; // offline, opened via file://, or invalid JSON
-        return null;
+        const code = err && err.code;
+        if (code === 'invalid_argument' || code === 'not_granted') {
+          cloud.canWrite = false; // a well-formed write was refused: this viewer is read-only
+          showToast('You have view-only access: changes are not saved');
+        } else if (code === 'quota_exceeded') {
+          cloud.error = 'Storage is full';
+        } else if (code === 'revoked') {
+          cloud.mode = 'offline';
+          cloud.error = 'Access to the shared data ended';
+        } else {
+          cloud.error = 'Could not save. Will retry on your next change.';
+        }
+      } finally {
+        saving = false;
+        if (!cloud.error && hasUnsavedChanges()) saveTimer = setTimeout(flushCloudSave, SAVE_DEBOUNCE_MS);
+        renderSyncStatus();
       }
     }
 
-    function isoTime(iso) {
-      const t = iso ? Date.parse(iso) : NaN;
-      return isNaN(t) ? 0 : t;
+    function onSharedSnapshot(snap) {
+      if (!snap.metadata.fromCache) {
+        clearTimeout(loadTimer);
+        cloud.gotFirst = true;
+      }
+      if (!snap.exists) {
+        if (!snap.metadata.fromCache) {
+          cloud.mode = 'empty';
+          // Baseline = what is on screen, so only a real data change (not a tab or currency click) creates the doc.
+          lastSyncedJson = stableStringify(sharedData(state));
+        }
+        renderSyncStatus();
+        return;
+      }
+      const body = asObject(snap.data());
+      const data = sharedData(asObject(body.state));
+      const json = stableStringify(data);
+      cloud.updatedAt = typeof body.updatedAt === 'string' ? body.updatedAt : null;
+      cloud.updatedBy = typeof body.updatedBy === 'string' ? body.updatedBy : null;
+      if (!snap.metadata.fromCache) { cloud.mode = 'live'; cloud.error = cloud.error === 'Access to the shared data ended' ? '' : cloud.error; }
+
+      // Our own write echoing back, or a local edit still waiting to be saved (it will win): leave the page alone.
+      if (snap.metadata.hasPendingWrites || saving || saveTimer) { renderSyncStatus(); return; }
+      if (json !== lastSyncedJson) {
+        const firstLoad = lastSyncedJson === null;
+        lastSyncedJson = json;
+        if (json !== stableStringify(sharedData(state))) {
+          applySharedData(data);
+          if (!firstLoad) showToast('Updated with someone else’s changes');
+        }
+      }
+      renderSyncStatus();
     }
 
-    /** True when the published file is newer than what this browser last synced with or exported. */
-    function publishedIsNewer(meta) {
-      return !meta || isoTime(publishedState.publishedAt) > isoTime(meta.publishedAt);
+    function onSharedError(err) {
+      const code = err && err.code;
+      if (code === 'unavailable' && !cloud.resubscribed) {
+        cloud.resubscribed = true;
+        setTimeout(subscribeShared, 3000); // the host stopped answering: one fresh subscription is the recovery
+      }
+      clearTimeout(loadTimer);
+      cloud.mode = 'offline';
+      cloud.error = code === 'revoked' ? 'Access to the shared data ended' : '';
+      renderSyncStatus();
     }
 
-    function formatPublishedAt(iso) {
+    function subscribeShared() {
+      clearTimeout(loadTimer);
+      loadTimer = setTimeout(() => {
+        if (!cloud.gotFirst) { cloud.mode = 'offline'; renderSyncStatus(); }
+      }, LOAD_TIMEOUT_MS);
+      cloud.ref.onSnapshot(onSharedSnapshot, onSharedError);
+    }
+
+    async function connectShared() {
+      const claudeApi = typeof window !== 'undefined' && window.claude && typeof window.claude.use === 'function' ? window.claude : null;
+      let db = null;
+      let user = null;
+      if (claudeApi) {
+        try {
+          [db, user] = await Promise.all([claudeApi.use('db'), claudeApi.use('user')]);
+        } catch (err) {
+          db = null;
+        }
+      }
+      if (!db) {
+        cloud.mode = 'local';
+        renderSyncStatus();
+        return;
+      }
+      cloud.user = user;
+      if (user) {
+        try {
+          cloud.userId = await user.id();
+          if ((await user.can('data.write')) === false) cloud.canWrite = false;
+        } catch (err) {
+          // Reads never reject by contract; keep defaults if they do
+        }
+      }
+      cloud.ref = db.doc(SHARED_DOC_PATH);
+      subscribeShared();
+    }
+
+    function formatWhen(iso) {
       const d = iso ? new Date(iso) : null;
-      if (!d || isNaN(d)) return 'unknown date';
-      return d.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+      if (!d || isNaN(d)) return '';
+      const sameDay = d.toDateString() === new Date().toDateString();
+      return sameDay
+        ? d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+        : d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    }
+
+    /** Resolve the last editor's display name (ids are stored, names never are). */
+    async function refreshEditorName() {
+      const id = cloud.updatedBy;
+      if (!cloud.user || !id) { cloud.updatedByName = ''; return; }
+      try {
+        const ps = await cloud.user.profiles([id]);
+        const p = ps && ps[id];
+        const name = p ? (p.isMe ? 'you' : (p.name || '')) : '';
+        if (cloud.updatedBy === id && name !== cloud.updatedByName) {
+          cloud.updatedByName = name;
+          renderSyncStatus();
+        }
+      } catch (err) {
+        // Names are optional
+      }
     }
 
     function renderSyncStatus() {
       const dot = document.getElementById('sync-dot');
       const text = document.getElementById('sync-text');
       const pill = document.getElementById('sync-status');
-      const loadBtn = document.getElementById('btn-load-published');
-      const meta = loadSyncMeta();
-      const edits = hasLocalEdits();
       let label, tone, tip;
+      const pending = saving || !!saveTimer;
 
-      if (publishStatus === 'checking') {
-        label = 'Checking published state…'; tone = 'muted'; tip = '';
-      } else if (publishStatus !== 'ok') {
-        label = 'Auto-saved locally';
-        tone = edits ? 'amber' : 'muted';
-        tip = publishStatus === 'none'
-          ? 'No state.json has been published yet. Use "Export state.json" and commit the file to share your data.'
-          : 'Could not load state.json (offline or opened from disk). Changes are saved in this browser only.';
+      if (cloud.mode === 'connecting') {
+        label = 'Connecting…'; tone = 'muted'; tip = 'Loading the shared data';
+      } else if (cloud.mode === 'local') {
+        label = 'Saved in this browser only'; tone = 'muted';
+        tip = 'Shared saving works when this page is opened as its Claude artifact. Here, changes stay in this browser.';
+      } else if (cloud.error) {
+        label = cloud.error; tone = 'rose'; tip = 'Your changes are kept in this browser until they can be saved.';
+      } else if (cloud.mode === 'offline') {
+        label = 'Can’t reach shared data'; tone = 'amber';
+        tip = 'Showing the copy saved in this browser. It may be out of date.';
+      } else if (!cloud.canWrite) {
+        label = 'View only'; tone = 'muted'; tip = 'You can look around, but changes you make are not saved.';
+      } else if (pending) {
+        label = 'Saving…'; tone = 'muted'; tip = 'Saving your change for everyone';
+      } else if (cloud.mode === 'empty') {
+        label = 'No shared data yet'; tone = 'amber'; tip = 'Your next change saves the data for everyone.';
       } else {
-        const when = formatPublishedAt(publishedState.publishedAt);
-        const behind = publishedIsNewer(meta);
-        const exportedAhead = meta && isoTime(meta.publishedAt) > isoTime(publishedState.publishedAt);
-        if (!edits && exportedAhead) {
-          label = 'Exported · waiting for commit'; tone = 'amber';
-          tip = 'Your exported state.json is newer than the live one. Commit and push it to publish.';
-        } else if (!edits) {
-          label = 'In sync with published · ' + when; tone = ''; tip = 'Matches the published state.json.';
-        } else if (behind) {
-          label = 'Newer published version · ' + when; tone = 'amber';
-          tip = 'You have local edits, and a newer state.json was published. Use Load Published to replace your edits with it.';
-        } else {
-          label = 'Local edits (not published)'; tone = 'amber';
-          tip = 'Saved in this browser only. Use "Export state.json" and commit the file to share these changes.';
-        }
+        const when = formatWhen(cloud.updatedAt);
+        label = 'Saved for everyone' + (when ? ' · ' + when : '');
+        tone = '';
+        tip = cloud.updatedByName ? 'Last change by ' + cloud.updatedByName : 'Changes save automatically and appear live for everyone';
+        if (cloud.updatedBy && !cloud.updatedByName) refreshEditorName();
       }
       text.textContent = label;
       pill.title = tip;
       dot.className = 'status-dot' + (tone ? ' ' + tone : '');
-      loadBtn.classList.toggle('hidden', !(publishStatus === 'ok' && edits));
     }
 
-    async function syncWithPublished() {
-      publishedState = await fetchPublishedState();
-      if (publishedState) {
-        const meta = loadSyncMeta();
-        if (publishedIsNewer(meta) && !hasLocalEdits()) {
-          applySharedData(publishedState.data);
-          saveSyncMeta(publishedState.publishedAt, state);
-          if (meta) showToast('Loaded the latest published state');
+    /** In-page replacement for window.confirm (blocked in the artifact frame). Resolves true on OK. */
+    function askConfirm(title, message, okLabel) {
+      const overlay = document.getElementById('confirm-overlay');
+      const ok = document.getElementById('confirm-ok');
+      const cancel = document.getElementById('confirm-cancel');
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      ok.textContent = okLabel || 'OK';
+      overlay.classList.remove('hidden');
+      cancel.focus();
+      return new Promise((resolve) => {
+        const done = (result) => {
+          overlay.classList.add('hidden');
+          ok.removeEventListener('click', onOk);
+          cancel.removeEventListener('click', onCancel);
+          document.removeEventListener('keydown', onKey);
+          resolve(result);
+        };
+        const onOk = () => done(true);
+        const onCancel = () => done(false);
+        const onKey = (e) => { if (e.key === 'Escape') done(false); };
+        ok.addEventListener('click', onOk);
+        cancel.addEventListener('click', onCancel);
+        document.addEventListener('keydown', onKey);
+      });
+    }
+
+    async function exportState() {
+      const payload = { version: 5, exportedAt: new Date().toISOString(), state: sharedData(state) };
+      const text = JSON.stringify(payload, null, 2) + '\n';
+      const downloads = window.claude && typeof window.claude.use === 'function' ? await window.claude.use('downloads') : null;
+      try {
+        if (downloads) {
+          await downloads.save({ filename: 'state.json', data: text });
+        } else {
+          const blob = new Blob([text], { type: 'application/json' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = 'state.json';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 1000);
         }
+        showToast('Backup saved as state.json');
+      } catch (err) {
+        showToast('Backup was not saved');
       }
-      renderSyncStatus();
-    }
-
-    function exportState() {
-      const publishedAt = new Date().toISOString();
-      const payload = { version: 5, publishedAt, state: sharedData(state) };
-      const blob = new Blob([JSON.stringify(payload, null, 2) + '\n'], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'state.json';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      // Treat this export as the version this browser is synced with, so it reads "in sync" once committed.
-      saveSyncMeta(publishedAt, state);
-      renderSyncStatus();
-      showToast('state.json downloaded: commit it next to index.html');
     }
 
     /**
@@ -2563,7 +2759,7 @@
     function commit() {
       saveState();
       renderAll();
-      renderSyncStatus();
+      queueCloudSave();
     }
 
     function bindNumericInput(id, stateKey, { allowFloat = false, minVal = 0 } = {}) {
@@ -2688,7 +2884,16 @@
         showToast('Week overrides cleared & re-balanced');
       });
 
-      document.getElementById('btn-reset-defaults').addEventListener('click', () => {
+      document.getElementById('btn-reset-defaults').addEventListener('click', async () => {
+        const shared = !!cloud.ref && cloud.canWrite;
+        const ok = await askConfirm(
+          'Reset to defaults?',
+          shared
+            ? 'This replaces the shared data with the default values for everyone using this page. Export a backup first if you might need it.'
+            : 'This replaces the data in this browser with the default values.',
+          'Reset'
+        );
+        if (!ok) return;
         const tab = state.activeTab;
         state = createDefaultState();
         state.activeTab = tab;
@@ -2696,26 +2901,12 @@
         saveState();
         syncControlInputs();
         renderAll();
-        renderSyncStatus();
+        queueCloudSave();
         showToast('Restored default values');
       });
 
-      // Publishing: export / import / load published
+      // Backups: export / import
       document.getElementById('btn-export-state').addEventListener('click', exportState);
-
-      document.getElementById('btn-load-published').addEventListener('click', async () => {
-        if (!confirm('Replace the data in this browser with the published state.json? Your local edits will be lost.')) return;
-        publishedState = await fetchPublishedState();
-        if (!publishedState) {
-          renderSyncStatus();
-          showToast('Could not load state.json');
-          return;
-        }
-        applySharedData(publishedState.data);
-        saveSyncMeta(publishedState.publishedAt, state);
-        renderSyncStatus();
-        showToast('Loaded the published state');
-      });
 
       const importInput = document.getElementById('input-import-state');
       document.getElementById('btn-import-state').addEventListener('click', () => importInput.click());
@@ -2725,8 +2916,17 @@
         if (!file) return;
         try {
           const parsed = parseStateFile(JSON.parse(await file.text()));
+          const shared = !!cloud.ref && cloud.canWrite;
+          const ok = await askConfirm(
+            'Import ' + file.name + '?',
+            shared
+              ? 'This replaces the shared data for everyone using this page.'
+              : 'This replaces the data in this browser.',
+            'Import'
+          );
+          if (!ok) return;
           applySharedData(parsed.data);
-          renderSyncStatus();
+          queueCloudSave();
           showToast('Imported ' + file.name);
         } catch (err) {
           showToast('That file is not a valid state.json');
@@ -2739,12 +2939,6 @@
      * 9. BOOT
      * =========================================================================
      */
-    let hadSavedStateAtBoot = false;
-    try {
-      hadSavedStateAtBoot = !!(localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY));
-    } catch (err) {
-      // Storage unavailable
-    }
     let state = loadState();
     if (typeof document !== 'undefined') {
       if (seedEmailWeeks(state)) saveState();
@@ -2752,7 +2946,11 @@
       bindEvents();
       renderAll();
       renderSyncStatus();
-      syncWithPublished(); // async: adopts a newer state.json unless this browser has unpublished edits
+      connectShared(); // async: loads the shared data (Claude artifact) and keeps it live
+      // Save a pending edit straight away when the tab is hidden or closed.
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden' && saveTimer) flushCloudSave();
+      });
     }
   </script>
 </body>
